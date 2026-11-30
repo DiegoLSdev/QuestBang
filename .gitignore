@@ -1,0 +1,35 @@
+# Build / release artifacts
+build/
+dist/
+*.zip
+
+# Game saved variables (never commit them: they contain account/character data)
+WTF/
+SavedVariables/
+*.bak
+*.old
+
+# Secrets and local configuration
+.env
+.env.*
+*.pem
+*.key
+*.pfx
+*.p12
+secrets*
+
+# Editors and IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Operating system
+Thumbs.db
+desktop.ini
+ehthumbs.db
+.DS_Store
+
+# Claude Code (local settings)
+.claude/settings.local.json

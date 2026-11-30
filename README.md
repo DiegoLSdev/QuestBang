@@ -27,7 +27,20 @@ La "!" desaparece cuando terminas ese objetivo.
 | `/qb why` | Dice por qué el mob seleccionado lleva (o no) la "!" |
 | `/qb reset` | Posición y tamaño por defecto |
 
+## Instalación
+
+Descarga el zip de la última versión en [Releases](../../releases) y descomprímelo en `_forever_\Interface\AddOns\`, de forma que quede `AddOns\QuestBang\QuestBang.toc`.
+
 ## Archivos
 
 - `QuestBang.toc`
 - `Core.lua`: detección, iconos, eventos y comandos.
+- `tests/run.lua`: tests fuera del juego (`lua5.1 tests/run.lua`).
+
+## Publicar una versión
+
+1. Sube `## Version:` en el `.toc` y añade la sección en `CHANGELOG.md`.
+2. Crea y sube la etiqueta: `git tag v1.0.1 && git push origin v1.0.1`.
+3. GitHub Actions pasa los tests, crea el zip con su `.sha256` y publica la Release.
+
+Licencia MIT.
