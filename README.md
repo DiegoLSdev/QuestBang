@@ -1,46 +1,48 @@
 # QuestBang
 
-Addon para **WoW Forever** (Interface 16001). Pone una **"!" amarilla** a la izquierda de la barra de vida de los mobs que necesitas para tus misiones, para saber a cuáles ir.
+Addon for **WoW Forever** (Interface 16001). It puts a **yellow "!"** to the left of the health bar on the mobs you need for your quests, so you know which ones to go for.
 
-No cambia nada más de las barras: funciona con las de Blizzard por defecto y también si usas Platynator.
+Nothing else on the nameplates changes: it works with Blizzard's default nameplates and also with Platynator.
 
-## De dónde saca los mobs
+## Where it gets the mobs from
 
-1. **Questie** (si está instalado): mobs de matar y mobs que sueltan objetos de misión.
-2. **Registro de misiones**: objetivos de matar sin terminar cuyo texto contiene el nombre del mob.
-3. **Lista manual**: `/qb add` con el mob seleccionado.
+1. **Questie** (if installed): kill-objective mobs and mobs that drop quest items.
+2. **Quest log**: unfinished kill objectives whose text contains the mob's name.
+3. **Manual list**: `/qb add` with the mob targeted.
 
-La "!" desaparece cuando terminas ese objetivo.
+The "!" disappears once that objective is done.
 
-## Comandos
+## Commands
 
-| Comando | Qué hace |
+| Command | What it does |
 |---|---|
-| `/qb` | Ayuda y estado |
-| `/qb on` / `/qb off` | Activar / desactivar |
-| `/qb add` / `/qb remove` | Añadir / quitar el mob seleccionado de la lista manual |
-| `/qb list` / `/qb clear` | Ver / vaciar la lista manual |
-| `/qb size N` | Tamaño del icono (por defecto 18) |
-| `/qb x N` / `/qb y N` | Mover el icono (por defecto x=-2, y=0) |
-| `/qb questie on/off` | Usar o no los datos de Questie |
-| `/qb test` | Pone la "!" en todos los mobs para colocarla a gusto |
-| `/qb why` | Dice por qué el mob seleccionado lleva (o no) la "!" |
-| `/qb reset` | Posición y tamaño por defecto |
+| `/qb` | Help and status |
+| `/qb on` / `/qb off` | Enable / disable |
+| `/qb add` / `/qb remove` | Add / remove the targeted mob from the manual list |
+| `/qb list` / `/qb clear` | Show / empty the manual list |
+| `/qb size N` | Icon size (default 18) |
+| `/qb x N` / `/qb y N` | Move the icon (default x=-2, y=0) |
+| `/qb questie on/off` | Use Questie's data or not |
+| `/qb test` | Shows the "!" on every mob so you can position it |
+| `/qb why` | Explains why the targeted mob has (or hasn't) the "!" |
+| `/qb reset` | Default position and size |
 
-## Instalación
+In-game messages are in English, or in Spanish on esES / esMX clients.
 
-Descarga el zip de la última versión en [Releases](../../releases) y descomprímelo en `_forever_\Interface\AddOns\`, de forma que quede `AddOns\QuestBang\QuestBang.toc`.
+## Installation
 
-## Archivos
+Download the zip of the latest version from [Releases](../../releases) and extract it into `_forever_\Interface\AddOns\`, so that you end up with `AddOns\QuestBang\QuestBang.toc`.
+
+## Files
 
 - `QuestBang.toc`
-- `Core.lua`: detección, iconos, eventos y comandos.
-- `tests/run.lua`: tests fuera del juego (`lua5.1 tests/run.lua`).
+- `Core.lua`: detection, icons, events, commands and localization.
+- `tests/run.lua`: out-of-game tests (`lua5.1 tests/run.lua`).
 
-## Publicar una versión
+## Releasing a version
 
-1. Sube `## Version:` en el `.toc` y añade la sección en `CHANGELOG.md`.
-2. Crea y sube la etiqueta: `git tag v1.0.1 && git push origin v1.0.1`.
-3. GitHub Actions pasa los tests, crea el zip con su `.sha256` y publica la Release.
+1. Bump `## Version:` in the `.toc` and add its section to `CHANGELOG.md`.
+2. Create and push the tag: `git tag v1.0.1 && git push origin v1.0.1`.
+3. GitHub Actions runs the tests, builds the zip with its `.sha256` and publishes the Release.
 
-Licencia MIT.
+MIT License.

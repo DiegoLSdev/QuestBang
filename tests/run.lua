@@ -53,6 +53,8 @@ strsplit = function(sep, s)
     return unpack(out)
 end
 SlashCmdList = {}
+local clientLocale = "enUS"
+GetLocale = function() return clientLocale end
 
 local printed = {}
 print = function(msg) printed[#printed + 1] = tostring(msg) end
@@ -244,7 +246,7 @@ units.target = nil
 printed = {}
 Slash("add")
 Check("/qb add without target stores nothing", next(QuestBangDB.manual), nil)
-Check("/qb add without target explains why", (printed[1] or ""):find("selecciona", 1, true) ~= nil, true)
+Check("/qb add without target explains why", (printed[1] or ""):find("target a mob", 1, true) ~= nil, true)
 
 -- Dead mobs and players are never marked
 units.target = units.nameplate2
@@ -307,13 +309,21 @@ Check("/qb test again goes back to normal", Marked("nameplate7"), false)
 units.target = units.nameplate6
 printed = {}
 Slash("why")
-Check("/qb why names the reason", (printed[1] or ""):find("lista manual", 1, true) ~= nil, true)
+Check("/qb why names the reason", (printed[1] or ""):find("manual list", 1, true) ~= nil, true)
 units.target = nil
 
 -- Unknown command prints help
 printed = {}
 Slash("loquesea")
-Check("unknown command prints the help", (printed[1] or ""):find("comandos", 1, true) ~= nil, true)
+Check("unknown command prints the help", (printed[1] or ""):find("commands", 1, true) ~= nil, true)
+
+-- Spanish client gets Spanish messages
+clientLocale = "esES"
+assert(loadfile("Core.lua"))("QuestBang", {})
+Fire("ADDON_LOADED", "QuestBang")
+printed = {}
+Slash("loquesea")
+Check("esES client prints the help in Spanish", (printed[1] or ""):find("comandos", 1, true) ~= nil, true)
 
 ----------------------------------------------------------------------
 io.write(string.format("\n%d/%d tests passed\n", total - failures, total))

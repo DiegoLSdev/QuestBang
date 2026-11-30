@@ -1,7 +1,8 @@
 ## Interface: 16001
 ## Title: |cffffd100QuestBang|r
-## Notes: Pone una "!" amarilla a la izquierda de la barra de vida de los mobs que necesitas para tus misiones. Menú: /qb
-## Notes-enUS: Shows a yellow "!" left of the health bar on mobs you need for your quests. Options: /qb
+## Notes: Shows a yellow "!" left of the health bar on mobs you need for your quests. Options: /qb
+## Notes-esES: Pone una "!" amarilla a la izquierda de la barra de vida de los mobs que necesitas para tus misiones. Menú: /qb
+## Notes-esMX: Pone una "!" amarilla a la izquierda de la barra de vida de los mobs que necesitas para tus misiones. Menú: /qb
 ## Author: DLS
 ## Version: 1.0.0
 ## X-Game: WoW Forever

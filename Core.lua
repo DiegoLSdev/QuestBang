@@ -1,8 +1,8 @@
--- QuestBang: "!" amarilla a la izquierda de la barra de vida de los mobs de misión.
--- Fuentes (en este orden):
---   1. Questie (si está cargado): sabe qué mobs cuentan para matar y cuáles sueltan objetos de misión.
---   2. Registro de misiones: objetivos de "matar" sin terminar cuyo texto contiene el nombre del mob.
---   3. Lista manual: /qb add con el mob seleccionado.
+-- QuestBang: yellow "!" to the left of the health bar on quest mobs' nameplates.
+-- Sources, in order:
+--   1. Manual list: /qb add with the mob targeted.
+--   2. Questie (if loaded): knows which mobs count for kill objectives and which drop quest items.
+--   3. Quest log: unfinished kill objectives whose text contains the mob's name.
 
 local ADDON_NAME = ...
 
@@ -16,14 +16,103 @@ local DEFAULTS = {
     size = 18,
     x = -2,
     y = 0,
-    manual = {}, -- [npcId] = nombre
+    manual = {}, -- [npcId] = name
 }
 
+---------------------------------------------------------------------------
+-- Localization (English by default, Spanish for esES / esMX clients)
+---------------------------------------------------------------------------
+
+local L = {
+    YES = "yes",
+    NO = "no",
+    HELP_TITLE = "commands:",
+    HELP_ONOFF = "  /qb on | off  - enable or disable (now: %s)",
+    HELP_ADD = "  /qb add  - always mark the targeted mob",
+    HELP_REMOVE = "  /qb remove  - remove the targeted mob from the list",
+    HELP_LIST = "  /qb list | clear  - show or empty the manual list",
+    HELP_SIZE = "  /qb size N  - icon size (now %s)",
+    HELP_XY = "  /qb x N | y N  - move the icon (now x=%s y=%s)",
+    HELP_QUESTIE = "  /qb questie on | off  - use Questie (now: %s, loaded: %s)",
+    HELP_TEST = "  /qb test  - show the ! on every mob to position it",
+    HELP_WHY = "  /qb why  - why the targeted mob has (or hasn't) the !",
+    HELP_RESET = "  /qb reset  - restore the default position and size",
+    NEED_TARGET = "target a mob first (not a player).",
+    NEED_TARGET_WHY = "target a mob first (not a player). Inside dungeons the game may not let addons read it.",
+    ENABLED = "enabled.",
+    DISABLED = "disabled.",
+    ADDED = "%s added to the list.",
+    REMOVED = "%s removed from the list.",
+    NOT_IN_LIST = "%s was not in the list.",
+    LIST_TITLE = "manual list:",
+    LIST_EMPTY = "the manual list is empty.",
+    LIST_CLEARED = "manual list cleared.",
+    QUESTIE_STATE = "use Questie: %s (loaded: %s)",
+    TEST_ON = "test mode ON: the ! shows on every mob. Type /qb test again to leave.",
+    TEST_OFF = "test mode off.",
+    REASON_MANUAL = "manual list",
+    REASON_QUESTIE = "Questie",
+    REASON_LOG = "quest log",
+    WHY_MARKED = "|cff00ff00has the !|r because of: %s",
+    WHY_NOT = "|cffff4040has no !|r",
+    WHY_DETAIL = "  Questie: %s | quest log: %s | manual list: %s",
+    WHY_Q_YES = "objective",
+    WHY_Q_NO = "not an objective",
+    WHY_Q_OFF = "not loaded",
+    WHY_LOG_YES = "match",
+    WHY_LOG_NO = "no match",
+    WHY_HINT = "  If it's for an item quest and Questie doesn't know it, use /qb add.",
+    RESET_DONE = "default position and size restored.",
+}
+
+local locale = GetLocale and GetLocale()
+if locale == "esES" or locale == "esMX" then
+    L.YES = "sí"
+    L.NO = "no"
+    L.HELP_TITLE = "comandos:"
+    L.HELP_ONOFF = "  /qb on | off  - activar o desactivar (ahora: %s)"
+    L.HELP_ADD = "  /qb add  - marcar el mob seleccionado siempre"
+    L.HELP_REMOVE = "  /qb remove  - quitar el mob seleccionado de la lista"
+    L.HELP_LIST = "  /qb list | clear  - ver o vaciar la lista manual"
+    L.HELP_SIZE = "  /qb size N  - tamaño del icono (ahora %s)"
+    L.HELP_XY = "  /qb x N | y N  - mover el icono (ahora x=%s y=%s)"
+    L.HELP_QUESTIE = "  /qb questie on | off  - usar Questie (ahora: %s, cargado: %s)"
+    L.HELP_TEST = "  /qb test  - poner la ! en todos los mobs para colocarla"
+    L.HELP_WHY = "  /qb why  - por qué el mob seleccionado lleva (o no) la !"
+    L.HELP_RESET = "  /qb reset  - volver a la posición y tamaño por defecto"
+    L.NEED_TARGET = "selecciona primero un mob (no un jugador)."
+    L.NEED_TARGET_WHY = "selecciona primero un mob (no un jugador). Dentro de mazmorras puede que el juego no deje leerlo."
+    L.ENABLED = "activado."
+    L.DISABLED = "desactivado."
+    L.ADDED = "%s añadido a la lista."
+    L.REMOVED = "%s quitado de la lista."
+    L.NOT_IN_LIST = "%s no estaba en la lista."
+    L.LIST_TITLE = "lista manual:"
+    L.LIST_EMPTY = "la lista manual está vacía."
+    L.LIST_CLEARED = "lista manual vaciada."
+    L.QUESTIE_STATE = "usar Questie: %s (cargado: %s)"
+    L.TEST_ON = "modo prueba ACTIVADO: la ! sale en todos los mobs. Repite /qb test para salir."
+    L.TEST_OFF = "modo prueba desactivado."
+    L.REASON_MANUAL = "lista manual"
+    L.REASON_QUESTIE = "Questie"
+    L.REASON_LOG = "registro de misiones"
+    L.WHY_MARKED = "|cff00ff00lleva la !|r por: %s"
+    L.WHY_NOT = "|cffff4040no lleva la !|r"
+    L.WHY_DETAIL = "  Questie: %s | registro: %s | lista manual: %s"
+    L.WHY_Q_YES = "es objetivo"
+    L.WHY_Q_NO = "no es objetivo"
+    L.WHY_Q_OFF = "no cargado"
+    L.WHY_LOG_YES = "coincide"
+    L.WHY_LOG_NO = "no coincide"
+    L.WHY_HINT = "  Si es de una misión de objetos y Questie no lo sabe, usa /qb add."
+    L.RESET_DONE = "posición y tamaño por defecto."
+end
+
 local db
-local activeUnits = {}   -- [unitToken] = true mientras su placa existe
-local icons = {}         -- [unitToken] = frame del icono
+local activeUnits = {}   -- [unitToken] = true while its nameplate exists
+local icons = {}         -- [unitToken] = icon frame
 local pool = {}
-local questTexts = {}    -- textos en minúsculas de objetivos "monster" sin terminar
+local questTexts = {}    -- lowercase texts of unfinished "monster" objectives
 local testMode = false
 
 local function Msg(text)
@@ -35,10 +124,10 @@ local function IsSecret(value)
 end
 
 ---------------------------------------------------------------------------
--- Identificar la unidad
+-- Unit identification
 ---------------------------------------------------------------------------
 
---- Devuelve guid, npcId, nombre de una criatura, o nil si no se puede leer.
+--- Returns guid, npcId, name for a creature, or nil if it can't be read.
 local function GetNpcInfo(unit)
     if C_Secrets and C_Secrets.ShouldUnitIdentityBeSecret then
         local ok, secret = pcall(C_Secrets.ShouldUnitIdentityBeSecret, unit)
@@ -58,7 +147,7 @@ local function GetNpcInfo(unit)
 end
 
 ---------------------------------------------------------------------------
--- Fuentes
+-- Sources
 ---------------------------------------------------------------------------
 
 local function QuestieReady()
@@ -123,20 +212,20 @@ local function FromManual(npcId)
     return db.manual[npcId] ~= nil
 end
 
---- Devuelve true y el motivo si el mob debe llevar "!".
+--- Returns true and the reason if the mob should get the "!".
 local function ShouldMark(unit)
     if UnitIsDead(unit) or UnitIsPlayer(unit) then return false end
     local guid, npcId, name = GetNpcInfo(unit)
     if not guid then return false end
 
-    if FromManual(npcId) then return true, "lista manual" end
-    if FromQuestie(guid) then return true, "Questie" end
-    if FromQuestLog(name) then return true, "registro de misiones" end
+    if FromManual(npcId) then return true, L.REASON_MANUAL end
+    if FromQuestie(guid) then return true, L.REASON_QUESTIE end
+    if FromQuestLog(name) then return true, L.REASON_LOG end
     return false
 end
 
 ---------------------------------------------------------------------------
--- Iconos
+-- Icons
 ---------------------------------------------------------------------------
 
 local function FindAnchor(plate)
@@ -145,7 +234,7 @@ local function FindAnchor(plate)
     if bar and bar:IsVisible() then
         return bar
     end
-    -- Si otro addon (Platynator, etc.) oculta la barra de Blizzard, usamos la placa.
+    -- Another addon (Platynator, etc.) hides Blizzard's bar: anchor to the plate instead.
     return plate
 end
 
@@ -238,30 +327,29 @@ local function CollectExistingPlates()
 end
 
 ---------------------------------------------------------------------------
--- Comandos
+-- Slash commands
 ---------------------------------------------------------------------------
 
-local function OnOff(v) return v and "|cff00ff00sí|r" or "|cffff4040no|r" end
+local function OnOff(v) return v and ("|cff00ff00" .. L.YES .. "|r") or ("|cffff4040" .. L.NO .. "|r") end
 
 local function PrintHelp()
-    Msg("comandos:")
-    print("  /qb on | off  - activar o desactivar (ahora: " .. OnOff(db.enabled) .. ")")
-    print("  /qb add  - marcar el mob seleccionado siempre")
-    print("  /qb remove  - quitar el mob seleccionado de la lista")
-    print("  /qb list | clear  - ver o vaciar la lista manual")
-    print("  /qb size N  - tamaño del icono (ahora " .. db.size .. ")")
-    print("  /qb x N | y N  - mover el icono (ahora x=" .. db.x .. " y=" .. db.y .. ")")
-    print("  /qb questie on | off  - usar Questie (ahora: " .. OnOff(db.useQuestie) ..
-        ", cargado: " .. OnOff(QuestieReady()) .. ")")
-    print("  /qb test  - poner la ! en todos los mobs para colocarla")
-    print("  /qb why  - por qué el mob seleccionado lleva (o no) la !")
-    print("  /qb reset  - volver a la posición y tamaño por defecto")
+    Msg(L.HELP_TITLE)
+    print(L.HELP_ONOFF:format(OnOff(db.enabled)))
+    print(L.HELP_ADD)
+    print(L.HELP_REMOVE)
+    print(L.HELP_LIST)
+    print(L.HELP_SIZE:format(db.size))
+    print(L.HELP_XY:format(db.x, db.y))
+    print(L.HELP_QUESTIE:format(OnOff(db.useQuestie), OnOff(QuestieReady())))
+    print(L.HELP_TEST)
+    print(L.HELP_WHY)
+    print(L.HELP_RESET)
 end
 
 local function TargetNpc()
     local guid, npcId, name = GetNpcInfo("target")
     if not guid then
-        Msg("selecciona primero un mob (no un jugador).")
+        Msg(L.NEED_TARGET)
         return
     end
     return npcId, name or ("NPC " .. npcId)
@@ -269,14 +357,14 @@ end
 
 local handlers = {}
 
-handlers.on = function() db.enabled = true; Msg("activado."); RefreshAll() end
-handlers.off = function() db.enabled = false; Msg("desactivado."); RefreshAll() end
+handlers.on = function() db.enabled = true; Msg(L.ENABLED); RefreshAll() end
+handlers.off = function() db.enabled = false; Msg(L.DISABLED); RefreshAll() end
 
 handlers.add = function()
     local npcId, name = TargetNpc()
     if not npcId then return end
     db.manual[npcId] = name
-    Msg(name .. " añadido a la lista.")
+    Msg(L.ADDED:format(name))
     RefreshAll()
 end
 
@@ -285,9 +373,9 @@ handlers.remove = function()
     if not npcId then return end
     if db.manual[npcId] then
         db.manual[npcId] = nil
-        Msg(name .. " quitado de la lista.")
+        Msg(L.REMOVED:format(name))
     else
-        Msg(name .. " no estaba en la lista.")
+        Msg(L.NOT_IN_LIST:format(name))
     end
     RefreshAll()
 end
@@ -295,16 +383,16 @@ end
 handlers.list = function()
     local any = false
     for npcId, name in pairs(db.manual) do
-        if not any then Msg("lista manual:") end
+        if not any then Msg(L.LIST_TITLE) end
         any = true
         print("  " .. name .. " (" .. npcId .. ")")
     end
-    if not any then Msg("la lista manual está vacía.") end
+    if not any then Msg(L.LIST_EMPTY) end
 end
 
 handlers.clear = function()
     wipe(db.manual)
-    Msg("lista manual vaciada.")
+    Msg(L.LIST_CLEARED)
     RefreshAll()
 end
 
@@ -329,38 +417,36 @@ handlers.questie = function(arg)
     if arg == "on" then db.useQuestie = true
     elseif arg == "off" then db.useQuestie = false
     end
-    Msg("usar Questie: " .. OnOff(db.useQuestie) .. " (cargado: " .. OnOff(QuestieReady()) .. ")")
+    Msg(L.QUESTIE_STATE:format(OnOff(db.useQuestie), OnOff(QuestieReady())))
     RefreshAll()
 end
 
 handlers.test = function()
     testMode = not testMode
-    Msg(testMode and "modo prueba ACTIVADO: la ! sale en todos los mobs. Repite /qb test para salir."
-        or "modo prueba desactivado.")
+    Msg(testMode and L.TEST_ON or L.TEST_OFF)
     RefreshAll()
 end
 
 handlers.why = function()
     local guid, npcId, name = GetNpcInfo("target")
     if not guid then
-        Msg("selecciona primero un mob (no un jugador). Dentro de mazmorras puede que el juego no deje leerlo.")
+        Msg(L.NEED_TARGET_WHY)
         return
     end
     ScanQuestLog()
     local mark, reason = ShouldMark("target")
-    Msg((name or "?") .. " (NPC " .. npcId .. "): " ..
-        (mark and ("|cff00ff00lleva la !|r por " .. reason) or "|cffff4040no lleva la !|r"))
-    print("  Questie: " .. (QuestieReady() and (FromQuestie(guid) and "es objetivo" or "no es objetivo") or "no cargado")
-        .. " | registro: " .. (FromQuestLog(name) and "coincide" or "no coincide")
-        .. " | lista manual: " .. (FromManual(npcId) and "sí" or "no"))
+    Msg((name or "?") .. " (NPC " .. npcId .. "): " .. (mark and L.WHY_MARKED:format(reason) or L.WHY_NOT))
+    local questie = QuestieReady() and (FromQuestie(guid) and L.WHY_Q_YES or L.WHY_Q_NO) or L.WHY_Q_OFF
+    local log = FromQuestLog(name) and L.WHY_LOG_YES or L.WHY_LOG_NO
+    print(L.WHY_DETAIL:format(questie, log, FromManual(npcId) and L.YES or L.NO))
     if not mark then
-        print("  Si es de una misión de objetos y Questie no lo sabe, usa /qb add.")
+        print(L.WHY_HINT)
     end
 end
 
 handlers.reset = function()
     db.size, db.x, db.y = DEFAULTS.size, DEFAULTS.x, DEFAULTS.y
-    Msg("posición y tamaño por defecto.")
+    Msg(L.RESET_DONE)
     RefreshAll()
 end
 
@@ -378,7 +464,7 @@ SlashCmdList.QUESTBANG = function(input)
 end
 
 ---------------------------------------------------------------------------
--- Eventos
+-- Events
 ---------------------------------------------------------------------------
 
 local events = CreateFrame("Frame")
