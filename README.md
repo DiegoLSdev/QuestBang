@@ -1,5 +1,7 @@
 # QuestBang
 
+![QuestBang: a yellow "!" next to the health bar of quest mobs](docs/banner.png)
+
 Addon for **WoW Forever** (Interface 16001). It puts a **yellow "!"** to the left of the health bar on the mobs you need for your quests, so you know which ones to go for.
 
 Nothing else on the nameplates changes: it works with Blizzard's default nameplates and also with Platynator.
@@ -38,6 +40,7 @@ Download the zip of the latest version from [Releases](../../releases) and extra
 - `QuestBang.toc`
 - `Core.lua`: detection, icons, events, commands and localization.
 - `tests/run.lua`: out-of-game tests (`lua5.1 tests/run.lua`).
+- `docs/banner.png`: README banner (not included in the Release zip).
 
 ## Releasing a version
 
