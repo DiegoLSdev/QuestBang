@@ -43,6 +43,8 @@ Download the zip of the latest version from [Releases](../../releases) and extra
 
 1. Bump `## Version:` in the `.toc` and add its section to `CHANGELOG.md`.
 2. Create and push the tag: `git tag v1.0.1 && git push origin v1.0.1`.
+   Alternatively, run the **Release** workflow manually from the Actions tab on `main`
+   with the tag as input (`v1.0.1`); it creates the tag on the current `main` commit.
 3. GitHub Actions runs the tests, builds the zip with its `.sha256` and publishes the Release.
 
 MIT License.
