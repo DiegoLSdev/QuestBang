@@ -42,6 +42,17 @@ Download the zip of the latest version from [Releases](../../releases) and extra
 - `tests/run.lua`: out-of-game tests (`lua5.1 tests/run.lua`).
 - `docs/banner.png`: README banner (not included in the Release zip).
 
+## Feedback and contributing
+
+QuestBang is still young, and feedback from players helps a lot:
+
+- 🐞 **Found a bug?** Open a [bug report](../../issues/new?template=bug_report.yml) and include the output of `/qb why` with the mob targeted.
+- 💡 **Have an idea?** Open a [feature request](../../issues/new?template=feature_request.yml).
+- 🌍 **Play in another language?** Help [translate it](../../issues/new?template=translation.yml), no coding needed.
+- 🔔 **Want to test new versions?** Click **Watch → Custom → Releases**.
+
+Want to write code? Read [CONTRIBUTING.md](CONTRIBUTING.md). Issues in English or Spanish are welcome.
+
 ## Releasing a version
 
 1. Bump `## Version:` in the `.toc` and add its section to `CHANGELOG.md`.

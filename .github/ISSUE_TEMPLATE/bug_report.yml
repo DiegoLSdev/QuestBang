@@ -1,0 +1,65 @@
+name: Bug report
+description: Something in QuestBang doesn't work or looks wrong
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report this! English or Spanish is fine.
+        Please check the [open issues](https://github.com/DiegoLSdev/QuestBang/issues) first, in case it's already reported.
+  - type: input
+    id: version
+    attributes:
+      label: QuestBang version
+      description: Shown in the AddOns list, or in the zip name you downloaded.
+      placeholder: e.g. 1.0.0
+    validations:
+      required: true
+  - type: dropdown
+    id: locale
+    attributes:
+      label: Game client language
+      options:
+        - English (enUS / enGB)
+        - Spanish (esES / esMX)
+        - German (deDE)
+        - French (frFR)
+        - Portuguese (ptBR)
+        - Italian (itIT)
+        - Russian (ruRU)
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you expected to see, and what you saw instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to reproduce it
+      description: Zone, mob, item, group setup... whatever is needed to see it again.
+      placeholder: |
+        1. ...
+        2. ...
+  - type: textarea
+    id: debug
+    attributes:
+      label: Debug info and screenshots
+      description: |
+        Target the mob and type `/qb why`, then paste what it prints in chat.
+        You can drag images into this box.
+  - type: textarea
+    id: lua_error
+    attributes:
+      label: Lua error (if any)
+      description: Copy it from BugSack / BugGrabber, or from the game's error window.
+      render: text
+  - type: textarea
+    id: addons
+    attributes:
+      label: Other addons
+      description: "Especially Questie, Platynator, BetterBlizzFrames, other nameplate addons..."

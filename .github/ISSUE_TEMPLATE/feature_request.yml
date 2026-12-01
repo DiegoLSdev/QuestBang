@@ -1,0 +1,26 @@
+name: Feature request
+description: An idea to make QuestBang better
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: Ideas are welcome! English or Spanish is fine.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What would you like to do?
+      description: The situation in the game where you miss something.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+      description: How you imagine it working. Mock-ups or screenshots of other addons help a lot.
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Can you help?
+      options:
+        - label: I'd like to implement this myself (see CONTRIBUTING.md)
+        - label: I can test it in the game before it's released
