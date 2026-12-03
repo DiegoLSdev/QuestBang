@@ -4,6 +4,14 @@ All QuestBang versions. Each version's text is used as the GitHub Release notes.
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-03
+
+- **Polestar support**: mobs that drop quest items are now marked when Polestar's quest database is active (e.g. *Sea Spray* for *Fuel for the Zapping*, *Deep Strider* / *Zapped Deep Strider* for *Zapped Giants*). It goes by NPC id, so it works the same in English and Spanish.
+- Reads the quest objective lines the game itself adds to unit tooltips, by line type (any language).
+- A mob that turns into another one is checked again right away.
+- **Error handling**: everything runs protected. An error never breaks the game or other addons; it is told once in chat as `QuestBang: error ...` and kept for `/qb errors` (with where it happened). After many errors QuestBang pauses itself until `/reload`.
+- New commands: `/qb polestar on|off`, `/qb errors`, `/qb errors clear`.
+
 ## [1.0.0] - 2026-11-30
 
 First release.

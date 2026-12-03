@@ -4,10 +4,10 @@
 ## Notes-esES: Pone una "!" amarilla a la izquierda de la barra de vida de los mobs que necesitas para tus misiones. Menú: /qb
 ## Notes-esMX: Pone una "!" amarilla a la izquierda de la barra de vida de los mobs que necesitas para tus misiones. Menú: /qb
 ## Author: DLS
-## Version: 1.0.0
+## Version: 1.1.0
 ## X-Game: WoW Forever
 ## X-Website: https://github.com/DiegoLSdev/QuestBang
-## OptionalDeps: Questie
+## OptionalDeps: Questie, Polestar
 ## SavedVariables: QuestBangDB
 ## IconTexture: Interface\GossipFrame\AvailableQuestIcon
 

@@ -7,10 +7,12 @@ for your quests, so you know which ones to go for.
 Nothing else on the nameplates changes.
 
 It knows which mobs to mark from:
+  - Your manual list: /qb add with the mob targeted.
   - Questie (if installed): kill-objective mobs and mobs that drop
     quest items.
+  - Polestar (if installed): the same, from its quest database.
   - Your quest log: kill-objective mobs.
-  - Your manual list: /qb add with the mob targeted.
+  - The game's own tooltip quest lines.
 The "!" disappears once that objective is done.
 
 INSTALLATION
@@ -27,7 +29,12 @@ COMMANDS
 /qb questie on|off  use Questie's data or not
 /qb test            show the "!" on every mob to position it
 /qb why             why the targeted mob has (or hasn't) the "!"
+/qb polestar on|off use Polestar's quest database or not
+/qb errors [clear]  errors QuestBang has caught (to report them)
 /qb reset           default position and size
+
+If QuestBang ever fails, the game keeps working and you get one chat
+line starting with "QuestBang: error". /qb errors shows the details.
 
 In-game messages are in English, or in Spanish on esES / esMX clients.
 

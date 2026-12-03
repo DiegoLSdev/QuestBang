@@ -120,6 +120,30 @@ Questie = {
     },
 }
 
+-- Polestar ----------------------------------------------------------
+-- Polestar.QuestDB.ObjectivesForNpc(npcId) -> { { done =, entry = { ready = } }, ... }
+local polestarIndex = {}  -- [numeric npcId] = list of objectives
+local polestarRunning = true
+local polestarListeners = {}
+Polestar = {
+    QuestDB = {
+        IsRunning = function() return polestarRunning end,
+        ObjectivesForNpc = function(id) return polestarIndex[id] end,
+    },
+    On = function(msg, fn)
+        polestarListeners[msg] = polestarListeners[msg] or {}
+        table.insert(polestarListeners[msg], fn)
+    end,
+}
+local function PolestarFire(msg)
+    for _, fn in ipairs(polestarListeners[msg] or {}) do fn() end
+end
+
+-- Unit tooltip data (C_TooltipInfo) -----------------------------------
+Enum = { TooltipDataLineType = { QuestObjective = 8, QuestPlayer = 18 } }
+local tooltipData = {}  -- [unit] = { lines = { ... } }
+C_TooltipInfo = { GetUnit = function(u) return tooltipData[u] end }
+
 ----------------------------------------------------------------------
 -- Load the addon
 ----------------------------------------------------------------------
@@ -311,6 +335,121 @@ printed = {}
 Slash("why")
 Check("/qb why names the reason", (printed[1] or ""):find("manual list", 1, true) ~= nil, true)
 units.target = nil
+
+-- Polestar: item-drop mobs, by NPC id (Fuel for the Zapping / Zapped Giants)
+AddPlate("nameplate8", Creature("5462", "Sea Spray"))
+AddPlate("nameplate9", Creature("14639", "Zapped Deep Strider"))
+Check("drop mob unknown to every source has no mark", Marked("nameplate8"), false)
+local coreObjective = { done = false, entry = { ready = false } }
+local residueObjective = { done = false, entry = { ready = false } }
+polestarIndex[5462] = { coreObjective }
+polestarIndex[5360] = { residueObjective }
+polestarIndex[14639] = { residueObjective }
+PolestarFire("QUESTDB_UPDATED")
+FlushTimers()
+Check("Polestar item-drop objective marks the mob", Marked("nameplate8"), true)
+Check("Polestar marks the transformed form of a mob too", Marked("nameplate9"), true)
+
+-- A mob that turns into another one (its GUID changes) is checked again
+units.nameplate8 = Creature("5360", "Deep Strider")
+Fire("UNIT_NAME_UPDATE", "nameplate8")
+Check("transformed mob is checked again on UNIT_NAME_UPDATE", Marked("nameplate8"), true)
+units.nameplate8 = Creature("5462", "Sea Spray")
+Fire("UNIT_NAME_UPDATE", "nameplate8")
+
+-- Works the same with a Spanish name: Polestar goes by NPC id
+units.nameplate9.name = "Zancudo de las profundidades electrocutado"
+Fire("UNIT_NAME_UPDATE", "nameplate9")
+Check("Polestar match does not depend on the mob's name", Marked("nameplate9"), true)
+
+coreObjective.done = true
+PolestarFire("QUESTDB_UPDATED")
+FlushTimers()
+Check("Polestar objective done removes the mark", Marked("nameplate8"), false)
+
+residueObjective.entry.ready = true
+PolestarFire("QUESTDB_UPDATED")
+FlushTimers()
+Check("Polestar quest ready to turn in removes the mark", Marked("nameplate9"), false)
+residueObjective.entry.ready = false
+
+Slash("polestar off")
+Check("/qb polestar off stops using Polestar", Marked("nameplate9"), false)
+Slash("polestar on")
+Check("/qb polestar on uses Polestar again", Marked("nameplate9"), true)
+
+polestarRunning = false
+QuestLogChanged()
+Check("Polestar not running is ignored", Marked("nameplate9"), false)
+polestarRunning = true
+polestarIndex = {}
+QuestLogChanged()
+
+-- Game tooltip quest lines (by line type, not text)
+tooltipData.nameplate8 = { lines = {
+    { type = 0, leftText = "Rocío marino" },
+    { type = 8, leftText = " - Núcleo de elemental de agua: 3/10", completed = false },
+} }
+QuestLogChanged()
+Check("unfinished quest line in the unit tooltip marks the mob", Marked("nameplate8"), true)
+tooltipData.nameplate8.lines[2].completed = true
+QuestLogChanged()
+Check("finished quest line in the unit tooltip does not mark", Marked("nameplate8"), false)
+UnitName = function(u)
+    if u == "player" then return "Yo" end
+    return units[u] and units[u].name
+end
+tooltipData.nameplate8.lines = {
+    { type = 18, leftText = "Compañero" },
+    { type = 8, leftText = " - Núcleo de elemental de agua: 3/10", completed = false },
+}
+QuestLogChanged()
+Check("a party member's quest line does not mark", Marked("nameplate8"), false)
+tooltipData.nameplate8 = nil
+QuestLogChanged()
+
+-- Errors are caught, told once with the addon's name, and kept for /qb errors
+local brokenUnit = "nameplate10"
+local realGetPlate = C_NamePlate.GetNamePlateForUnit
+C_NamePlate.GetNamePlateForUnit = function(u)
+    if u == brokenUnit then error("boom from a test") end
+    return realGetPlate(u)
+end
+printed = {}
+units[brokenUnit] = Creature("4000", "Roto")
+local ok = pcall(Fire, "NAME_PLATE_UNIT_ADDED", brokenUnit)
+Check("an error inside an event does not escape to the game", ok, true)
+Check("the error is told in chat with the addon's name",
+    (printed[1] or ""):find("QuestBang", 1, true) ~= nil and (printed[1] or ""):find("boom from a test", 1, true) ~= nil, true)
+Check("the error is saved for /qb errors", (QuestBangDB.errors[1] or {}).message ~= nil
+    and QuestBangDB.errors[1].message:find("boom from a test", 1, true) ~= nil, true)
+Check("the saved error carries the version", QuestBangDB.errors[1].version ~= nil, true)
+printed = {}
+Fire("NAME_PLATE_UNIT_ADDED", brokenUnit)
+Check("the same error is not told twice", #printed, 0)
+Check("other units keep working after an error", Marked("nameplate6"), true)
+QuestLogChanged()
+Check("a refresh with a broken unit still updates the others", Marked("nameplate6"), true)
+
+printed = {}
+Slash("errors")
+Check("/qb errors lists the caught errors", (printed[2] or ""):find("boom from a test", 1, true) ~= nil, true)
+Slash("errors clear")
+Check("/qb errors clear empties the list", #QuestBangDB.errors, 0)
+printed = {}
+Slash("errors")
+Check("/qb errors with none says so", (printed[1] or ""):find("no errors", 1, true) ~= nil, true)
+
+-- A broken slash command does not escape either
+local okSlash = pcall(Slash, "size abc")
+Check("slash commands run protected", okSlash, true)
+
+-- Too many errors: the addon pauses itself instead of flooding the chat
+for _ = 1, 30 do Fire("NAME_PLATE_UNIT_ADDED", brokenUnit) end
+QuestLogChanged()
+Check("after too many errors the ! is paused", Marked("nameplate6"), false)
+C_NamePlate.GetNamePlateForUnit = realGetPlate
+units[brokenUnit] = nil
 
 -- Unknown command prints help
 printed = {}

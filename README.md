@@ -8,9 +8,13 @@ Nothing else on the nameplates changes: it works with Blizzard's default namepla
 
 ## Where it gets the mobs from
 
-1. **Questie** (if installed): kill-objective mobs and mobs that drop quest items.
-2. **Quest log**: unfinished kill objectives whose text contains the mob's name.
-3. **Manual list**: `/qb add` with the mob targeted.
+1. **Manual list**: `/qb add` with the mob targeted.
+2. **Questie** (if installed): kill-objective mobs and mobs that drop quest items.
+3. **Polestar** (if installed): its quest database, by NPC id: kill-objective mobs and every mob that drops a quest item, including mobs that turn into another one (e.g. *Deep Strider* → *Zapped Deep Strider*).
+4. **Quest log**: unfinished kill objectives whose text contains the mob's name.
+5. **The game's own unit tooltip**: quest objective lines the client adds to it (read by line type, not by text).
+
+Every source works by NPC id or by the client's own data, so it works the same with an English or a Spanish client.
 
 The "!" disappears once that objective is done.
 
@@ -25,9 +29,15 @@ The "!" disappears once that objective is done.
 | `/qb size N` | Icon size (default 18) |
 | `/qb x N` / `/qb y N` | Move the icon (default x=-2, y=0) |
 | `/qb questie on/off` | Use Questie's data or not |
+| `/qb polestar on/off` | Use Polestar's quest database or not |
 | `/qb test` | Shows the "!" on every mob so you can position it |
 | `/qb why` | Explains why the targeted mob has (or hasn't) the "!" |
+| `/qb errors` / `/qb errors clear` | Show / clear the errors QuestBang has caught |
 | `/qb reset` | Default position and size |
+
+## Errors
+
+Everything QuestBang does runs protected: if something fails, the game keeps working and you get **one** chat line starting with `QuestBang: error`, so you know it comes from this addon. `/qb errors` lists the last ones (with where in the code they happened) to paste into a [bug report](../../issues/new?template=bug_report.yml). If errors keep coming, QuestBang pauses itself until `/reload` instead of flooding the chat.
 
 In-game messages are in English, or in Spanish on esES / esMX clients.
 
