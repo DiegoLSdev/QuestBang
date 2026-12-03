@@ -28,6 +28,8 @@ The "!" disappears once that objective is done.
 | `/qb list` / `/qb clear` | Show / empty the manual list |
 | `/qb size N` | Icon size (default 18) |
 | `/qb x N` / `/qb y N` | Move the icon (default x=-2, y=0) |
+| `/qb show nameplate/target/both` | Where the "!" goes: nameplates (default), the target frame, or both (`placa` / `objetivo` / `ambos` also work) |
+| `/qb tx N` / `/qb ty N` | Move the "!" on the target frame |
 | `/qb questie on/off` | Use Questie's data or not |
 | `/qb polestar on/off` | Use Polestar's quest database or not |
 | `/qb test` | Shows the "!" on every mob so you can position it |

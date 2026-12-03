@@ -14,7 +14,7 @@
 
 local ADDON_NAME = ...
 
-local VERSION = "1.1.0"
+local VERSION = "1.2.0"
 local ICON_TEXTURE = "Interface\\GossipFrame\\AvailableQuestIcon"
 local PREFIX = "|cffffd100QuestBang|r: "
 local ISSUES_URL = "https://github.com/DiegoLSdev/QuestBang/issues"
@@ -27,9 +27,12 @@ local DEFAULTS = {
     usePolestar = true,
     useQuestLog = true,
     useTooltip = true,
+    show = "nameplate", -- where the ! goes: "nameplate", "target" or "both"
     size = 18,
     x = -2,
     y = 0,
+    targetX = -2, -- position on the target frame
+    targetY = 0,
     manual = {}, -- [npcId] = name
     errors = {}, -- most recent first: { time =, version =, message =, stack = }
 }
@@ -50,6 +53,8 @@ local L = {
     HELP_XY = "  /qb x N | y N  - move the icon (now x=%s y=%s)",
     HELP_QUESTIE = "  /qb questie on | off  - use Questie (now: %s, loaded: %s)",
     HELP_POLESTAR = "  /qb polestar on | off  - use Polestar's quest database (now: %s, active: %s)",
+    HELP_SHOW = "  /qb show nameplate | target | both  - where the ! goes (now: %s)",
+    HELP_TXY = "  /qb tx N | ty N  - move the ! on the target frame (now x=%s y=%s)",
     HELP_TEST = "  /qb test  - show the ! on every mob to position it",
     HELP_WHY = "  /qb why  - why the targeted mob has (or hasn't) the !",
     HELP_ERRORS = "  /qb errors [clear]  - errors QuestBang has caught (now: %d)",
@@ -68,6 +73,10 @@ local L = {
     POLESTAR_STATE = "use Polestar: %s (active: %s)",
     TEST_ON = "test mode ON: the ! shows on every mob. Type /qb test again to leave.",
     TEST_OFF = "test mode off.",
+    SHOW_STATE = "the ! goes on: %s",
+    SHOW_NAMEPLATE = "nameplates",
+    SHOW_TARGET = "target frame",
+    SHOW_BOTH = "nameplates and target frame",
     REASON_MANUAL = "manual list",
     REASON_QUESTIE = "Questie",
     REASON_POLESTAR = "Polestar",
@@ -104,6 +113,8 @@ if locale == "esES" or locale == "esMX" then
     L.HELP_XY = "  /qb x N | y N  - mover el icono (ahora x=%s y=%s)"
     L.HELP_QUESTIE = "  /qb questie on | off  - usar Questie (ahora: %s, cargado: %s)"
     L.HELP_POLESTAR = "  /qb polestar on | off  - usar la base de datos de misiones de Polestar (ahora: %s, activa: %s)"
+    L.HELP_SHOW = "  /qb show placa | objetivo | ambos  - dónde sale la ! (ahora: %s)"
+    L.HELP_TXY = "  /qb tx N | ty N  - mover la ! del marco de objetivo (ahora x=%s y=%s)"
     L.HELP_TEST = "  /qb test  - poner la ! en todos los mobs para colocarla"
     L.HELP_WHY = "  /qb why  - por qué el mob seleccionado lleva (o no) la !"
     L.HELP_ERRORS = "  /qb errors [clear]  - errores que QuestBang ha capturado (ahora: %d)"
@@ -122,6 +133,10 @@ if locale == "esES" or locale == "esMX" then
     L.POLESTAR_STATE = "usar Polestar: %s (activo: %s)"
     L.TEST_ON = "modo prueba ACTIVADO: la ! sale en todos los mobs. Repite /qb test para salir."
     L.TEST_OFF = "modo prueba desactivado."
+    L.SHOW_STATE = "la ! sale en: %s"
+    L.SHOW_NAMEPLATE = "las placas de vida"
+    L.SHOW_TARGET = "el marco de objetivo"
+    L.SHOW_BOTH = "las placas y el marco de objetivo"
     L.REASON_MANUAL = "lista manual"
     L.REASON_QUESTIE = "Questie"
     L.REASON_POLESTAR = "Polestar"
@@ -150,6 +165,7 @@ local activeUnits = {}   -- [unitToken] = true while its nameplate exists
 local icons = {}         -- [unitToken] = icon frame
 local pool = {}
 local questTexts = {}    -- lowercase texts of unfinished "monster" objectives
+local targetIcon         -- icon frame on the target frame
 local testMode = false
 
 local function Msg(text)
@@ -203,6 +219,7 @@ local function ReportError(info)
         paused = true
         pcall(Msg, L.ERROR_PAUSED)
         for _, f in pairs(icons) do pcall(f.Hide, f) end
+        if targetIcon then pcall(targetIcon.Hide, targetIcon) end
     end
 end
 
@@ -356,28 +373,48 @@ end
 local function TooltipLineTypes()
     local types = Enum and Enum.TooltipDataLineType
     if type(types) ~= "table" or not types.QuestObjective then return end
-    return types.QuestObjective, types.QuestPlayer
+    return types.QuestObjective, types.QuestPlayer, types.QuestTitle
+end
+
+--- Whether a tooltip objective line is done. Some clients leave `completed`
+--- empty, so "3/10" or "45%" in the line says it (numbers: any language).
+local function TooltipObjectiveDone(line)
+    local completed = line.completed
+    if IsSecret(completed) then return true end -- can't tell: don't mark
+    if completed ~= nil then return completed and true or false end
+    local text = line.leftText
+    if type(text) ~= "string" or IsSecret(text) then return false end
+    local current, goal = text:match("(%d+)%s*/%s*(%d+)")
+    if current then return tonumber(current) >= tonumber(goal) end
+    local percent = text:match("(%d+)%s*%%")
+    return percent ~= nil and tonumber(percent) >= 100
 end
 
 local function FromTooltip(unit)
     if not db.useTooltip then return false end
     if not (C_TooltipInfo and C_TooltipInfo.GetUnit) then return false end
-    local objectiveType, playerType = TooltipLineTypes()
+    local objectiveType, playerType, titleType = TooltipLineTypes()
     if not objectiveType then return false end
 
     local ok, data = pcall(C_TooltipInfo.GetUnit, unit)
     if not ok or type(data) ~= "table" or IsSecret(data) or type(data.lines) ~= "table" then return false end
 
     local me = UnitName and UnitName("player")
+    local myGUID = UnitGUID and UnitGUID("player")
     local mine = true -- objectives under another player's name (a party member's quest) don't count
     for _, line in ipairs(data.lines) do
         if type(line) == "table" and not IsSecret(line.type) then
-            if playerType and line.type == playerType then
-                local who = line.leftText
-                mine = IsSecret(who) or who == nil or who == me
+            if titleType and line.type == titleType then
+                mine = true
+            elseif playerType and line.type == playerType then
+                local who, guid = line.leftText, line.guid
+                if IsSecret(who) or IsSecret(guid) then
+                    mine = false
+                else
+                    mine = (guid ~= nil and guid == myGUID) or who == me
+                end
             elseif line.type == objectiveType and mine then
-                local done = line.completed
-                if not IsSecret(done) and done == false then return true end
+                if not TooltipObjectiveDone(line) then return true end
             end
         end
     end
@@ -450,8 +487,15 @@ local function PlaceIcon(f, plate)
     f:SetPoint("RIGHT", anchor, "LEFT", db.x, db.y)
 end
 
+local function ShowOnPlates() return db.show ~= "target" end
+local function ShowOnTarget() return db.show == "target" or db.show == "both" end
+
+local function TestMark(unit)
+    return testMode and GetNpcInfo(unit) ~= nil and not UnitIsPlayer(unit)
+end
+
 local function UpdateUnit(unit)
-    if not db.enabled or paused then
+    if not db.enabled or paused or not ShowOnPlates() then
         HideIcon(unit)
         return
     end
@@ -462,10 +506,7 @@ local function UpdateUnit(unit)
         return
     end
 
-    local mark = testMode and GetNpcInfo(unit) ~= nil and not UnitIsPlayer(unit)
-    if not mark then
-        mark = ShouldMark(unit)
-    end
+    local mark = TestMark(unit) or ShouldMark(unit)
 
     if mark then
         local f = icons[unit] or AcquireIcon()
@@ -477,13 +518,68 @@ local function UpdateUnit(unit)
     end
 end
 
+-- Target frame ------------------------------------------------------------
+-- One icon on the player's target frame, to the left of its health bar.
+
+
+--- The target frame and what to anchor to: its health bar when it is shown
+--- (the names differ between client versions), else the frame itself.
+local function TargetAnchor()
+    local tf = _G.TargetFrame
+    if type(tf) ~= "table" then return end
+    local content = tf.TargetFrameContent
+    local main = content and content.TargetFrameContentMain
+    local container = main and main.HealthBarsContainer
+    local bar = (container and (container.HealthBar or container)) or tf.HealthBar or tf.healthbar or _G.TargetFrameHealthBar
+    if type(bar) == "table" and bar.IsVisible and bar:IsVisible() then
+        return tf, bar
+    end
+    return tf, tf
+end
+
+local function HideTargetIcon()
+    if targetIcon then targetIcon:Hide() end
+end
+
+local function UpdateTarget()
+    if not db.enabled or paused or not ShowOnTarget() then
+        HideTargetIcon()
+        return
+    end
+    if UnitExists and not UnitExists("target") then
+        HideTargetIcon()
+        return
+    end
+    local frame, anchor = TargetAnchor()
+    if not frame or (frame.IsForbidden and frame:IsForbidden()) then
+        HideTargetIcon()
+        return
+    end
+
+    if not (TestMark("target") or ShouldMark("target")) then
+        HideTargetIcon()
+        return
+    end
+
+    if not targetIcon then targetIcon = AcquireIcon() end
+    targetIcon:SetParent(frame)
+    targetIcon:SetFrameStrata(frame:GetFrameStrata())
+    targetIcon:SetFrameLevel(frame:GetFrameLevel() + 20)
+    targetIcon:SetSize(db.size, db.size)
+    targetIcon:ClearAllPoints()
+    targetIcon:SetPoint("RIGHT", anchor, "LEFT", db.targetX, db.targetY)
+    targetIcon:Show()
+end
+
 -- One unit failing must not stop the others: each one runs protected.
 local SafeUpdateUnit = Safe(UpdateUnit)
+local SafeUpdateTarget = Safe(UpdateTarget)
 
 local function RefreshAll()
     for unit in pairs(activeUnits) do
         SafeUpdateUnit(unit)
     end
+    SafeUpdateTarget()
 end
 
 local pending, needScan = false, false
@@ -515,6 +611,18 @@ end
 
 local function OnOff(v) return v and ("|cff00ff00" .. L.YES .. "|r") or ("|cffff4040" .. L.NO .. "|r") end
 
+local SHOW_ALIASES = {
+    nameplate = "nameplate", nameplates = "nameplate", plate = "nameplate", placa = "nameplate", placas = "nameplate",
+    target = "target", objetivo = "target",
+    both = "both", ambos = "both", ambas = "both",
+}
+
+local function ShowText()
+    if db.show == "target" then return L.SHOW_TARGET end
+    if db.show == "both" then return L.SHOW_BOTH end
+    return L.SHOW_NAMEPLATE
+end
+
 local function PrintHelp()
     Msg(L.HELP_TITLE)
     print(L.HELP_ONOFF:format(OnOff(db.enabled)))
@@ -523,6 +631,8 @@ local function PrintHelp()
     print(L.HELP_LIST)
     print(L.HELP_SIZE:format(db.size))
     print(L.HELP_XY:format(db.x, db.y))
+    print(L.HELP_SHOW:format(ShowText()))
+    print(L.HELP_TXY:format(db.targetX, db.targetY))
     print(L.HELP_QUESTIE:format(OnOff(db.useQuestie), OnOff(QuestieReady())))
     print(L.HELP_POLESTAR:format(OnOff(db.usePolestar), OnOff(PolestarReady())))
     print(L.HELP_TEST)
@@ -597,6 +707,15 @@ end
 handlers.size = NumberSetter("size", 6, 64)
 handlers.x = NumberSetter("x", -200, 200)
 handlers.y = NumberSetter("y", -200, 200)
+handlers.tx = NumberSetter("targetX", -200, 200)
+handlers.ty = NumberSetter("targetY", -200, 200)
+
+handlers.show = function(arg)
+    local mode = arg and SHOW_ALIASES[arg]
+    if mode then db.show = mode end
+    Msg(L.SHOW_STATE:format(ShowText()))
+    RefreshAll()
+end
 
 handlers.questie = function(arg)
     if arg == "on" then db.useQuestie = true
@@ -662,6 +781,7 @@ end
 
 handlers.reset = function()
     db.size, db.x, db.y = DEFAULTS.size, DEFAULTS.x, DEFAULTS.y
+    db.targetX, db.targetY = DEFAULTS.targetX, DEFAULTS.targetY
     Msg(L.RESET_DONE)
     RefreshAll()
 end
@@ -692,6 +812,12 @@ events:RegisterEvent("NAME_PLATE_UNIT_REMOVED")
 events:RegisterEvent("QUEST_LOG_UPDATE")
 events:RegisterEvent("UNIT_QUEST_LOG_CHANGED")
 events:RegisterEvent("UNIT_NAME_UPDATE") -- a mob that turns into another (Deep Strider -> Zapped Deep Strider)
+events:RegisterEvent("PLAYER_TARGET_CHANGED")
+if events.RegisterUnitEvent then
+    events:RegisterUnitEvent("UNIT_HEALTH", "target") -- the target dies: its ! goes away
+else
+    events:RegisterEvent("UNIT_HEALTH")
+end
 
 local questieHooked, polestarHooked = false, false
 
@@ -758,6 +884,14 @@ local function OnEvent(_, event, arg1)
         HideIcon(arg1)
     elseif event == "UNIT_NAME_UPDATE" then
         if arg1 and activeUnits[arg1] then UpdateUnit(arg1) end
+        if arg1 == "target" then UpdateTarget() end
+    elseif event == "PLAYER_TARGET_CHANGED" then
+        UpdateTarget()
+    elseif event == "UNIT_HEALTH" then
+        -- Fires many times a second in combat: only look for the target dying.
+        if arg1 == "target" and targetIcon and targetIcon:IsShown() and UnitIsDead("target") then
+            HideTargetIcon()
+        end
     elseif event == "QUEST_LOG_UPDATE" then
         RequestRefresh(true)
     elseif event == "UNIT_QUEST_LOG_CHANGED" then
@@ -765,4 +899,9 @@ local function OnEvent(_, event, arg1)
     end
 end
 
-events:SetScript("OnEvent", Safe(OnEvent))
+local SafeOnEvent = Safe(OnEvent)
+events:SetScript("OnEvent", function(self, event, arg1, ...)
+    -- UNIT_HEALTH can fire for every unit very often: drop the others before any work.
+    if event == "UNIT_HEALTH" and arg1 ~= "target" then return end
+    return SafeOnEvent(self, event, arg1, ...)
+end)

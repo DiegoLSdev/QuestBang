@@ -26,6 +26,8 @@ COMMANDS
 /qb list | clear    show or empty the manual list
 /qb size N          icon size (default 18)
 /qb x N | y N       move the icon (default x=-2, y=0)
+/qb show nameplate|target|both   where the "!" goes (default: nameplate)
+/qb tx N | ty N     move the "!" on the target frame
 /qb questie on|off  use Questie's data or not
 /qb test            show the "!" on every mob to position it
 /qb why             why the targeted mob has (or hasn't) the "!"

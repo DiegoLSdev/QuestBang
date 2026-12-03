@@ -4,6 +4,14 @@ All QuestBang versions. Each version's text is used as the GitHub Release notes.
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-03
+
+- **Choose where the "!" goes**: `/qb show nameplate` (default), `/qb show target` (on the target frame, left of its health bar) or `/qb show both`. Spanish words work too: `placa`, `objetivo`, `ambos`.
+- `/qb tx N` / `/qb ty N` move the "!" on the target frame on its own; `/qb reset` also resets them.
+- The "!" on the target frame goes away when the target dies.
+- Game tooltip quest lines: an objective with no "completed" flag is read from its "3/10" or "45%" (numbers, so any language).
+- If you also turn on BetterBlizzFrames' own quest indicator, you will see its icon on the target frame too: turn one of them off.
+
 ## [1.1.0] - 2026-12-03
 
 - **Polestar support**: mobs that drop quest items are now marked when Polestar's quest database is active (e.g. *Sea Spray* for *Fuel for the Zapping*, *Deep Strider* / *Zapped Deep Strider* for *Zapped Giants*). It goes by NPC id, so it works the same in English and Spanish.

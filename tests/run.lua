@@ -408,6 +408,78 @@ Check("a party member's quest line does not mark", Marked("nameplate8"), false)
 tooltipData.nameplate8 = nil
 QuestLogChanged()
 
+-- Tooltip lines without `completed`: the "3/10" in the text says it
+tooltipData.nameplate8 = { lines = {
+    { type = 8, leftText = " - Núcleo de elemental de agua: 3/10" },
+} }
+QuestLogChanged()
+Check("tooltip line without completed and 3/10 marks the mob", Marked("nameplate8"), true)
+tooltipData.nameplate8.lines[1].leftText = " - Núcleo de elemental de agua: 10/10"
+QuestLogChanged()
+Check("tooltip line without completed and 10/10 does not mark", Marked("nameplate8"), false)
+tooltipData.nameplate8 = nil
+QuestLogChanged()
+
+-- Where the ! goes: nameplate (default), target frame, or both
+UnitExists = function(u) return units[u] ~= nil end
+TargetFrame = NewRegion()
+function TargetFrame:GetFrameStrata() return "LOW" end
+function TargetFrame:GetFrameLevel() return 3 end
+TargetFrame.HealthBar = NewRegion()
+TargetFrame.HealthBar.IsVisible = function(self) return self.shown end
+local function TargetMarked()
+    for _, f in ipairs(frames) do
+        if f.parent == TargetFrame and f.shown and f.width then return f end
+    end
+end
+
+units.target = units.nameplate6 -- Pantera: in the manual list
+Fire("PLAYER_TARGET_CHANGED")
+Check("default: no ! on the target frame", TargetMarked() ~= nil, false)
+Check("default: ! on the nameplate", Marked("nameplate6"), true)
+
+Slash("show target")
+Check("/qb show target: ! on the target frame", TargetMarked() ~= nil, true)
+Check("/qb show target: no ! on the nameplates", Marked("nameplate6"), false)
+Check("target ! is left of the target health bar", TargetMarked().points[1][2], TargetFrame.HealthBar)
+Check("/qb show target is saved", QuestBangDB.show, "target")
+
+Slash("show ambos")
+Check("/qb show ambos (Spanish word): target frame", TargetMarked() ~= nil, true)
+Check("/qb show ambos (Spanish word): nameplate", Marked("nameplate6"), true)
+
+Slash("tx 12")
+Check("/qb tx moves the target ! only", TargetMarked().points[1][4], 12)
+Check("/qb tx leaves the nameplate ! where it was", IconOn("nameplate6").points[1][4], QuestBangDB.x)
+
+units.target = Creature("3000", "Lobo") -- not a quest mob
+Fire("PLAYER_TARGET_CHANGED")
+Check("non-quest target has no ! on the target frame", TargetMarked() ~= nil, false)
+
+units.target = units.nameplate6
+Fire("PLAYER_TARGET_CHANGED")
+units.nameplate6.dead = true
+Fire("UNIT_HEALTH", "target")
+Check("target dies: its ! goes away", TargetMarked() ~= nil, false)
+units.nameplate6.dead = false
+Fire("UNIT_HEALTH", "target")
+Check("UNIT_HEALTH of another unit is ignored without errors", pcall(Fire, "UNIT_HEALTH", "nameplate6"), true)
+
+units.target = nil
+Fire("PLAYER_TARGET_CHANGED")
+Check("no target: no ! on the target frame", TargetMarked() ~= nil, false)
+
+Slash("show nameplate")
+units.target = units.nameplate6
+Fire("PLAYER_TARGET_CHANGED")
+Check("/qb show nameplate: back to nameplates only", TargetMarked() ~= nil, false)
+Check("/qb show nameplate: nameplate ! is back", Marked("nameplate6"), true)
+Slash("show loquesea")
+Check("unknown /qb show value keeps the setting", QuestBangDB.show, "nameplate")
+Slash("reset")
+Check("/qb reset restores the target position", QuestBangDB.targetX, -2)
+units.target = nil
+
 -- Errors are caught, told once with the addon's name, and kept for /qb errors
 local brokenUnit = "nameplate10"
 local realGetPlate = C_NamePlate.GetNamePlateForUnit
