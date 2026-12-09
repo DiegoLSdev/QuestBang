@@ -2,19 +2,19 @@
 
 ![QuestBang: a yellow "!" next to the health bar of quest mobs](docs/banner.png)
 
-Addon for **WoW Forever** (Interface 16001). It puts a **yellow "!"** to the left of the health bar on the mobs you need for your quests, so you know which ones to go for.
+Addon for **WoW Forever** (Interface 16001). It puts a **yellow "!"** to the left of the health bar on the mobs you need for your quests, so you know which ones to go for: on the nameplates and on the target frame (so you still see it with nameplates turned off).
 
-Nothing else on the nameplates changes: it works with Blizzard's default nameplates and also with Platynator.
+It works **on its own**: no quest addon needed. Nothing else on the bars changes: it works with Blizzard's default nameplates and target frame, BetterBlizzFrames / BetterBlizzPlates, and Platynator.
 
 ## Where it gets the mobs from
 
 1. **Manual list**: `/qb add` with the mob targeted.
-2. **Questie** (if installed): kill-objective mobs and mobs that drop quest items.
-3. **Polestar** (if installed): its quest database, by NPC id: kill-objective mobs and every mob that drops a quest item, including mobs that turn into another one (e.g. *Deep Strider* → *Zapped Deep Strider*).
-4. **Quest log**: unfinished kill objectives whose text contains the mob's name.
+2. **Questie** (optional, if installed): kill-objective mobs and mobs that drop quest items.
+3. **Learned from your kills and loot**: when killing or looting a mob makes an objective go up, that kind of mob (by NPC id) is remembered for that objective. This covers item drops and objectives whose text doesn't name the mob. It only learns when a single kind of mob can explain it, so it never guesses. Learned mobs are kept between sessions and characters.
+4. **Quest log**: unfinished kill objectives that name the mob, allowing English and Spanish plurals and accents (*Winterfall Pathfinders* → *Winterfall Pathfinder*, *Rastreadores Fauces de Invierno* → *Rastreador Fauces de Invierno*, *Gray Wolves* → *Gray Wolf*, *Dragones* → *Dragón*).
 5. **The game's own unit tooltip**: quest objective lines the client adds to it (read by line type, not by text).
 
-Every source works by NPC id or by the client's own data, so it works the same with an English or a Spanish client.
+It works the same with an English or a Spanish client.
 
 The "!" disappears once that objective is done.
 
@@ -28,12 +28,13 @@ The "!" disappears once that objective is done.
 | `/qb list` / `/qb clear` | Show / empty the manual list |
 | `/qb size N` | Icon size (default 18) |
 | `/qb x N` / `/qb y N` | Move the icon (default x=-2, y=0) |
-| `/qb show nameplate/target/both` | Where the "!" goes: nameplates (default), the target frame, or both (`placa` / `objetivo` / `ambos` also work) |
+| `/qb show nameplate/target/both` | Where the "!" goes: nameplates, the target frame, or both (default) (`placa` / `objetivo` / `ambos` also work) |
 | `/qb tx N` / `/qb ty N` | Move the "!" on the target frame |
 | `/qb questie on/off` | Use Questie's data or not |
-| `/qb polestar on/off` | Use Polestar's quest database or not |
 | `/qb test` | Shows the "!" on every mob so you can position it |
 | `/qb why` | Explains why the targeted mob has (or hasn't) the "!" |
+| `/qb quests` | Lists the unfinished objectives QuestBang reads from your quest log |
+| `/qb learned` / `/qb learned clear` | Show / forget the mobs learned from your kills and loot |
 | `/qb errors` / `/qb errors clear` | Show / clear the errors QuestBang has caught |
 | `/qb reset` | Default position and size |
 

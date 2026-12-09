@@ -120,24 +120,12 @@ Questie = {
     },
 }
 
--- Polestar ----------------------------------------------------------
--- Polestar.QuestDB.ObjectivesForNpc(npcId) -> { { done =, entry = { ready = } }, ... }
-local polestarIndex = {}  -- [numeric npcId] = list of objectives
-local polestarRunning = true
-local polestarListeners = {}
-Polestar = {
-    QuestDB = {
-        IsRunning = function() return polestarRunning end,
-        ObjectivesForNpc = function(id) return polestarIndex[id] end,
-    },
-    On = function(msg, fn)
-        polestarListeners[msg] = polestarListeners[msg] or {}
-        table.insert(polestarListeners[msg], fn)
-    end,
-}
-local function PolestarFire(msg)
-    for _, fn in ipairs(polestarListeners[msg] or {}) do fn() end
-end
+-- Clock and loot window -------------------------------------------
+local clock = 1000
+GetTime = function() return clock end
+local lootSlots = {}  -- { {guid1, qty1, ...}, ... }
+GetNumLootItems = function() return #lootSlots end
+GetLootSourceInfo = function(slot) return unpack(lootSlots[slot] or {}) end
 
 -- Unit tooltip data (C_TooltipInfo) -----------------------------------
 Enum = { TooltipDataLineType = { QuestObjective = 8, QuestPlayer = 18 } }
@@ -336,54 +324,21 @@ Slash("why")
 Check("/qb why names the reason", (printed[1] or ""):find("manual list", 1, true) ~= nil, true)
 units.target = nil
 
--- Polestar: item-drop mobs, by NPC id (Fuel for the Zapping / Zapped Giants)
 AddPlate("nameplate8", Creature("5462", "Sea Spray"))
 AddPlate("nameplate9", Creature("14639", "Zapped Deep Strider"))
-Check("drop mob unknown to every source has no mark", Marked("nameplate8"), false)
-local coreObjective = { done = false, entry = { ready = false } }
-local residueObjective = { done = false, entry = { ready = false } }
-polestarIndex[5462] = { coreObjective }
-polestarIndex[5360] = { residueObjective }
-polestarIndex[14639] = { residueObjective }
-PolestarFire("QUESTDB_UPDATED")
-FlushTimers()
-Check("Polestar item-drop objective marks the mob", Marked("nameplate8"), true)
-Check("Polestar marks the transformed form of a mob too", Marked("nameplate9"), true)
+Check("mob unknown to every source has no mark", Marked("nameplate8"), false)
 
 -- A mob that turns into another one (its GUID changes) is checked again
+units.target = Creature("5360", "Deep Strider")
+Slash("add")
+units.target = nil
 units.nameplate8 = Creature("5360", "Deep Strider")
 Fire("UNIT_NAME_UPDATE", "nameplate8")
 Check("transformed mob is checked again on UNIT_NAME_UPDATE", Marked("nameplate8"), true)
 units.nameplate8 = Creature("5462", "Sea Spray")
 Fire("UNIT_NAME_UPDATE", "nameplate8")
-
--- Works the same with a Spanish name: Polestar goes by NPC id
-units.nameplate9.name = "Zancudo de las profundidades electrocutado"
-Fire("UNIT_NAME_UPDATE", "nameplate9")
-Check("Polestar match does not depend on the mob's name", Marked("nameplate9"), true)
-
-coreObjective.done = true
-PolestarFire("QUESTDB_UPDATED")
-FlushTimers()
-Check("Polestar objective done removes the mark", Marked("nameplate8"), false)
-
-residueObjective.entry.ready = true
-PolestarFire("QUESTDB_UPDATED")
-FlushTimers()
-Check("Polestar quest ready to turn in removes the mark", Marked("nameplate9"), false)
-residueObjective.entry.ready = false
-
-Slash("polestar off")
-Check("/qb polestar off stops using Polestar", Marked("nameplate9"), false)
-Slash("polestar on")
-Check("/qb polestar on uses Polestar again", Marked("nameplate9"), true)
-
-polestarRunning = false
-QuestLogChanged()
-Check("Polestar not running is ignored", Marked("nameplate9"), false)
-polestarRunning = true
-polestarIndex = {}
-QuestLogChanged()
+Check("and loses the mark when it turns back", Marked("nameplate8"), false)
+QuestBangDB.manual["5360"] = nil
 
 -- Game tooltip quest lines (by line type, not text)
 tooltipData.nameplate8 = { lines = {
@@ -435,8 +390,19 @@ end
 
 units.target = units.nameplate6 -- Pantera: in the manual list
 Fire("PLAYER_TARGET_CHANGED")
-Check("default: no ! on the target frame", TargetMarked() ~= nil, false)
+Check("default: ! on the target frame too", TargetMarked() ~= nil, true)
 Check("default: ! on the nameplate", Marked("nameplate6"), true)
+Check("default setting is both", QuestBangDB.show, "both")
+
+-- Nameplates turned off: the target frame still shows the !
+local savedPlate = plates.nameplate6
+RemovePlate("nameplate6")
+units.target = Creature("2000", "Pantera")
+Fire("PLAYER_TARGET_CHANGED")
+Check("with no nameplate the target frame still has the !", TargetMarked() ~= nil, true)
+AddPlate("nameplate6", Creature("2000", "Pantera"))
+units.target = units.nameplate6
+Fire("PLAYER_TARGET_CHANGED")
 
 Slash("show target")
 Check("/qb show target: ! on the target frame", TargetMarked() ~= nil, true)
@@ -479,6 +445,174 @@ Check("unknown /qb show value keeps the setting", QuestBangDB.show, "nameplate")
 Slash("reset")
 Check("/qb reset restores the target position", QuestBangDB.targetX, -2)
 units.target = nil
+Slash("show both")
+
+----------------------------------------------------------------------
+-- 1.3.0: names with plurals (English and Spanish), learning, /qb quests
+----------------------------------------------------------------------
+
+-- Threat of the Winterfall: the objective says "Pathfinders", the mob is "Pathfinder"
+questLog = {
+    { questID = 5082, isHeader = false, title = "Threat of the Winterfall", objectives = {
+        { text = "Winterfall Pathfinders slain: 0/8", type = "monster", finished = false, numFulfilled = 0, numRequired = 8 },
+        { text = "Winterfall Den Watchers slain: 2/8", type = "monster", finished = false, numFulfilled = 2, numRequired = 8 },
+        { text = "Winterfall Totemics slain: 8/8", type = "monster", finished = true, numFulfilled = 8, numRequired = 8 },
+    } },
+}
+QuestLogChanged()
+AddPlate("nameplate20", Creature("7442", "Winterfall Pathfinder"))
+AddPlate("nameplate21", Creature("7440", "Winterfall Den Watcher"))
+AddPlate("nameplate22", Creature("7441", "Winterfall Totemic"))
+AddPlate("nameplate23", Creature("7439", "Winterfall Shaman"))
+Check("English plural objective marks the mob (Pathfinders)", Marked("nameplate20"), true)
+Check("English plural objective marks the mob (Den Watchers)", Marked("nameplate21"), true)
+Check("finished objective does not mark (Totemics 8/8)", Marked("nameplate22"), false)
+Check("another mob of the same family is not marked", Marked("nameplate23"), false)
+
+-- The same quest on a Spanish client: plurals in the middle of the name and accents
+questLog = {
+    { questID = 5082, isHeader = false, title = "La amenaza de los Fauces de Invierno", objectives = {
+        { text = "Rastreadores Fauces de Invierno asesinados: 0/8", type = "monster", finished = false, numFulfilled = 0, numRequired = 8 },
+        { text = "Vigías de cubil Fauces de Invierno asesinados: 0/8", type = "monster", finished = false, numFulfilled = 0, numRequired = 8 },
+        { text = "Dragones Negros muertos: 1/4", type = "monster", finished = false, numFulfilled = 1, numRequired = 4 },
+        { text = "Lobos grises asesinados: 0/5", type = "monster", finished = false, numFulfilled = 0, numRequired = 5 },
+    } },
+}
+units.nameplate20.name = "Rastreador Fauces de Invierno"
+units.nameplate21.name = "Vigía de cubil Fauces de Invierno"
+units.nameplate22.name = "Dragón Negro"
+units.nameplate23.name = "Chamán Fauces de Invierno"
+QuestLogChanged()
+Check("Spanish plural objective marks the mob (Rastreadores)", Marked("nameplate20"), true)
+Check("Spanish plural with accents marks the mob (Vigías de cubil)", Marked("nameplate21"), true)
+Check("accent dropped in the plural still matches (Dragón -> Dragones)", Marked("nameplate22"), true)
+Check("Spanish: another mob of the family is not marked", Marked("nameplate23"), false)
+units.nameplate23.name = "Lobo gris"
+Fire("UNIT_NAME_UPDATE", "nameplate23")
+Check("Spanish plural of every word matches (Lobo gris -> Lobos grises)", Marked("nameplate23"), true)
+
+-- English irregular plurals
+questLog = {
+    { questID = 300, isHeader = false, title = "Wolves", objectives = {
+        { text = "Gray Wolves slain: 0/5", type = "monster", finished = false, numFulfilled = 0, numRequired = 5 },
+        { text = "Vile Harpies slain: 0/5", type = "monster", finished = false, numFulfilled = 0, numRequired = 5 },
+    } },
+}
+units.nameplate20.name = "Gray Wolf"
+units.nameplate21.name = "Vile Harpy"
+QuestLogChanged()
+Check("English plural Wolf -> Wolves", Marked("nameplate20"), true)
+Check("English plural Harpy -> Harpies", Marked("nameplate21"), true)
+for _, u in ipairs({ "nameplate20", "nameplate21", "nameplate22", "nameplate23" }) do RemovePlate(u) end
+
+-- A kill line the game hasn't named yet is read again when a nameplate appears
+questLog = {
+    { questID = 400, isHeader = false, title = "Unnamed", objectives = {
+        { text = " slain: 0/8", type = "monster", finished = false, numFulfilled = 0, numRequired = 8 },
+    } },
+}
+QuestLogChanged()
+questLog[1].objectives[1].text = "Ice Thistle Yetis slain: 0/8"
+AddPlate("nameplate24", Creature("7457", "Ice Thistle Yeti"))
+FlushTimers()
+Check("unnamed kill line is read again when a nameplate appears", Marked("nameplate24"), true)
+RemovePlate("nameplate24")
+
+-- Learning from kills: an objective whose text doesn't name the mob
+questLog = {
+    { questID = 500, isHeader = false, title = "Furbolg Menace", objectives = {
+        { text = "Furbolgs of any kind slain: 0/15", type = "monster", finished = false, numFulfilled = 0, numRequired = 15 },
+        { text = "Winterfall Spirit Beads: 0/6", type = "item", finished = false, numFulfilled = 0, numRequired = 6 },
+    } },
+}
+QuestLogChanged()
+AddPlate("nameplate25", Creature("7438", "Winterfall Ursa"))
+Check("objective that doesn't name the mob: no mark yet", Marked("nameplate25"), false)
+clock = clock + 10
+units.nameplate25.dead = true
+Fire("UNIT_HEALTH", "nameplate25")
+RemovePlate("nameplate25")
+clock = clock + 1
+questLog[1].objectives[1].numFulfilled = 1
+questLog[1].objectives[1].text = "Furbolgs of any kind slain: 1/15"
+QuestLogChanged()
+Check("the kill that made the objective go up is learned", QuestBangDB.learned["7438"] ~= nil, true)
+Check("the learned mob keeps its name", QuestBangDB.learned["7438"].name, "Winterfall Ursa")
+AddPlate("nameplate26", Creature("7438", "Winterfall Ursa"))
+Check("another mob of the learned kind is marked", Marked("nameplate26"), true)
+units.nameplate26.name = "Úrsido Fauces de Invierno"
+Fire("UNIT_NAME_UPDATE", "nameplate26")
+Check("learned mobs are kept by NPC id (any language)", Marked("nameplate26"), true)
+
+-- Two kinds die at once: nothing is learned (no guessing)
+clock = clock + 10
+units.a1 = Creature("7001", "Mob A"); units.a1.dead = true
+units.a2 = Creature("7002", "Mob B"); units.a2.dead = true
+AddPlate("nameplate27", units.a1); units.nameplate27.dead = true; RemovePlate("nameplate27")
+AddPlate("nameplate28", units.a2); units.nameplate28.dead = true; RemovePlate("nameplate28")
+clock = clock + 1
+questLog[1].objectives[1].numFulfilled = 2
+QuestLogChanged()
+Check("two kinds of mob died: nothing is learned", QuestBangDB.learned["7001"] == nil and QuestBangDB.learned["7002"] == nil, true)
+
+-- Old deaths don't count
+clock = clock + 30
+questLog[1].objectives[1].numFulfilled = 3
+QuestLogChanged()
+Check("an objective going up long after a death learns nothing", QuestBangDB.learned["7001"] == nil, true)
+
+-- Learning from loot: item objective goes up after looting a corpse
+AddPlate("nameplate29", Creature("7439", "Winterfall Shaman"))
+Check("item-drop mob unknown: no mark", Marked("nameplate29"), false)
+lootSlots = { { "Creature-0-1-0-1-7439-0000BEEF", 1 } }
+Fire("LOOT_OPENED")
+questLog[1].objectives[2].numFulfilled = 1
+QuestLogChanged()
+Fire("LOOT_CLOSED")
+lootSlots = {}
+Check("the looted mob is learned for the item objective", Marked("nameplate29"), true)
+clock = clock + 30
+questLog[1].objectives[2].numFulfilled = 2
+QuestLogChanged()
+Check("items from elsewhere long after looting learn nothing new", QuestBangDB.learned["7439"] ~= nil, true)
+
+-- Objective done: the learned mob loses the !
+questLog[1].objectives[2].finished = true
+questLog[1].objectives[2].numFulfilled = 6
+QuestLogChanged()
+Check("finished item objective removes the learned mark", Marked("nameplate29"), false)
+questLog[1].objectives[1].numFulfilled = 15
+QuestLogChanged()
+Check("finished kill objective removes the learned mark (6/6, 15/15)", Marked("nameplate26"), false)
+
+-- /qb quests and /qb learned
+questLog[1].objectives[1].numFulfilled = 3
+questLog[1].objectives[1].finished = false
+QuestLogChanged()
+printed = {}
+Slash("quests")
+local out = table.concat(printed, "\n")
+Check("/qb quests lists the quest", out:find("Furbolg Menace", 1, true) ~= nil, true)
+Check("/qb quests lists its kill line", out:find("[kill] Furbolgs of any kind slain", 1, true) ~= nil, true)
+printed = {}
+Slash("learned")
+out = table.concat(printed, "\n")
+Check("/qb learned lists the learned mobs", out:find("Winterfall Ursa", 1, true) ~= nil, true)
+Slash("learned clear")
+Check("/qb learned clear forgets them", next(QuestBangDB.learned), nil)
+Check("forgotten mobs lose the !", Marked("nameplate26"), false)
+
+-- /qb why mentions the learned source
+units.target = units.nameplate26
+Slash("add")
+printed = {}
+Slash("why")
+Check("/qb why shows the learned column", (printed[2] or ""):find("learned", 1, true) ~= nil, true)
+Slash("remove")
+units.target = nil
+RemovePlate("nameplate26"); RemovePlate("nameplate29")
+questLog = {}
+QuestLogChanged()
 
 -- Errors are caught, told once with the addon's name, and kept for /qb errors
 local brokenUnit = "nameplate10"
@@ -527,6 +661,18 @@ units[brokenUnit] = nil
 printed = {}
 Slash("loquesea")
 Check("unknown command prints the help", (printed[1] or ""):find("commands", 1, true) ~= nil, true)
+
+-- Upgrade from 1.2.0: "nameplate" was the default, now both (unless chosen)
+QuestBangDB.show, QuestBangDB.showChosen = "nameplate", nil
+QuestBangDB.usePolestar = true
+assert(loadfile("Core.lua"))("QuestBang", {})
+Fire("ADDON_LOADED", "QuestBang")
+Check("upgrade: the default nameplate setting becomes both", QuestBangDB.show, "both")
+Check("upgrade: the old Polestar setting is removed", QuestBangDB.usePolestar, nil)
+QuestBangDB.show, QuestBangDB.showChosen = "nameplate", true
+assert(loadfile("Core.lua"))("QuestBang", {})
+Fire("ADDON_LOADED", "QuestBang")
+Check("upgrade: a chosen setting is kept", QuestBangDB.show, "nameplate")
 
 -- Spanish client gets Spanish messages
 clientLocale = "esES"

@@ -4,6 +4,15 @@ All QuestBang versions. Each version's text is used as the GitHub Release notes.
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-09
+
+- **Fixed: mobs not marked when the objective uses a plural**, e.g. *Threat of the Winterfall*: "Winterfall Pathfinders slain" now marks *Winterfall Pathfinder*, *Den Watcher* and *Totemic*. English and Spanish plurals and accents are understood (*Rastreadores Fauces de Invierno* → *Rastreador Fauces de Invierno*, *Gray Wolves* → *Gray Wolf*, *Dragones* → *Dragón*).
+- **Works on its own**: Polestar support removed. Questie is still used if installed, but nothing else is needed.
+- **Learns from your kills and loot**: when killing or looting a mob makes an objective go up, that mob (by NPC id) is marked from then on for that objective. Covers item drops and objectives that don't name the mob. It only learns when a single kind of mob can explain it. `/qb learned` lists them, `/qb learned clear` forgets them.
+- **The "!" now shows on the target frame too by default** (`/qb show both`), so you still see it with nameplates turned off. If you had chosen a setting with `/qb show`, it is kept.
+- A kill line the game hasn't named yet (" slain: 0/8") is read again as soon as a nameplate appears.
+- `/qb quests` lists the objectives QuestBang reads from your quest log, to check quests that aren't marked.
+
 ## [1.2.0] - 2026-12-03
 
 - **Choose where the "!" goes**: `/qb show nameplate` (default), `/qb show target` (on the target frame, left of its health bar) or `/qb show both`. Spanish words work too: `placa`, `objetivo`, `ambos`.

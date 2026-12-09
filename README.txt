@@ -3,15 +3,19 @@ https://github.com/DiegoLSdev/QuestBang
 
 WHAT IT DOES
 Puts a yellow "!" to the left of the health bar on the mobs you need
-for your quests, so you know which ones to go for.
-Nothing else on the nameplates changes.
+for your quests, so you know which ones to go for: on the nameplates
+and on the target frame. It works on its own, no quest addon needed.
+Nothing else on the bars changes (Blizzard frames and nameplates,
+BetterBlizzFrames / BetterBlizzPlates, Platynator).
 
 It knows which mobs to mark from:
   - Your manual list: /qb add with the mob targeted.
-  - Questie (if installed): kill-objective mobs and mobs that drop
+  - Questie (optional): kill-objective mobs and mobs that drop
     quest items.
-  - Polestar (if installed): the same, from its quest database.
-  - Your quest log: kill-objective mobs.
+  - What it learns from your kills and loot: a mob whose kill or loot
+    made an objective go up is remembered (item drops too).
+  - Your quest log: kill-objective mobs, English and Spanish plurals
+    included ("Winterfall Pathfinders", "Rastreadores ...").
   - The game's own tooltip quest lines.
 The "!" disappears once that objective is done.
 
@@ -26,12 +30,13 @@ COMMANDS
 /qb list | clear    show or empty the manual list
 /qb size N          icon size (default 18)
 /qb x N | y N       move the icon (default x=-2, y=0)
-/qb show nameplate|target|both   where the "!" goes (default: nameplate)
+/qb show nameplate|target|both   where the "!" goes (default: both)
 /qb tx N | ty N     move the "!" on the target frame
 /qb questie on|off  use Questie's data or not
 /qb test            show the "!" on every mob to position it
 /qb why             why the targeted mob has (or hasn't) the "!"
-/qb polestar on|off use Polestar's quest database or not
+/qb quests          objectives QuestBang reads from your quest log
+/qb learned [clear] mobs learned from your kills and loot
 /qb errors [clear]  errors QuestBang has caught (to report them)
 /qb reset           default position and size
 

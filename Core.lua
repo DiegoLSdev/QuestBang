@@ -1,11 +1,13 @@
--- QuestBang: yellow "!" to the left of the health bar on quest mobs' nameplates.
--- Sources, in order (every one works by NPC id or by the client's own data,
--- so the addon behaves the same with an English or a Spanish client):
+-- QuestBang: yellow "!" to the left of the health bar on quest mobs' nameplates
+-- and/or the target frame. It works on its own (no quest addon needed) and the same
+-- with an English or a Spanish client. Sources, in order:
 --   1. Manual list: /qb add with the mob targeted.
---   2. Questie (if loaded): knows which mobs count for kill objectives and which drop quest items.
---   3. Polestar (if loaded): its quest database knows the same, by NPC id, including
---      every form of a mob (a "Deep Strider" and the "Zapped Deep Strider" it turns into).
---   4. Quest log: unfinished kill objectives whose text contains the mob's name.
+--   2. Questie (optional, if loaded): kill-objective mobs and mobs that drop quest items.
+--   3. Learned: a mob whose kill or loot made an objective go up is remembered by NPC id
+--      (any language, any objective wording, item drops too).
+--   4. Quest log: unfinished kill objectives whose name matches the mob's name, allowing
+--      English and Spanish plurals ("Winterfall Pathfinders" for "Winterfall Pathfinder",
+--      "Rastreadores ..." for "Rastreador ...") and accents.
 --   5. The game's own unit tooltip: quest objective lines the client adds to it.
 --
 -- Errors: every entry point (events, timers, slash commands, callbacks from other
@@ -14,7 +16,7 @@
 
 local ADDON_NAME = ...
 
-local VERSION = "1.2.0"
+local VERSION = "1.3.0"
 local ICON_TEXTURE = "Interface\\GossipFrame\\AvailableQuestIcon"
 local PREFIX = "|cffffd100QuestBang|r: "
 local ISSUES_URL = "https://github.com/DiegoLSdev/QuestBang/issues"
@@ -24,16 +26,17 @@ local MAX_ERRORS_BEFORE_PAUSE = 25
 local DEFAULTS = {
     enabled = true,
     useQuestie = true,
-    usePolestar = true,
     useQuestLog = true,
+    useLearning = true,
     useTooltip = true,
-    show = "nameplate", -- where the ! goes: "nameplate", "target" or "both"
+    show = "both", -- where the ! goes: "nameplate", "target" or "both"
     size = 18,
     x = -2,
     y = 0,
     targetX = -2, -- position on the target frame
     targetY = 0,
     manual = {}, -- [npcId] = name
+    learned = {}, -- [npcId] = { name =, objectives = { ["questID:index"] = true } }
     errors = {}, -- most recent first: { time =, version =, message =, stack = }
 }
 
@@ -52,7 +55,8 @@ local L = {
     HELP_SIZE = "  /qb size N  - icon size (now %s)",
     HELP_XY = "  /qb x N | y N  - move the icon (now x=%s y=%s)",
     HELP_QUESTIE = "  /qb questie on | off  - use Questie (now: %s, loaded: %s)",
-    HELP_POLESTAR = "  /qb polestar on | off  - use Polestar's quest database (now: %s, active: %s)",
+    HELP_QUESTS = "  /qb quests  - list the objectives QuestBang reads from your quest log",
+    HELP_LEARNED = "  /qb learned [clear]  - mobs learned from your kills and loot (now: %d)",
     HELP_SHOW = "  /qb show nameplate | target | both  - where the ! goes (now: %s)",
     HELP_TXY = "  /qb tx N | ty N  - move the ! on the target frame (now x=%s y=%s)",
     HELP_TEST = "  /qb test  - show the ! on every mob to position it",
@@ -70,7 +74,16 @@ local L = {
     LIST_EMPTY = "the manual list is empty.",
     LIST_CLEARED = "manual list cleared.",
     QUESTIE_STATE = "use Questie: %s (loaded: %s)",
-    POLESTAR_STATE = "use Polestar: %s (active: %s)",
+    QUESTS_TITLE = "unfinished objectives in your quest log:",
+    QUESTS_NONE = "no unfinished objectives in your quest log.",
+    QUESTS_QUEST = "  %s",
+    QUESTS_LINE = "     [%s] %s",
+    QUESTS_UNNAMED = "(no name yet: the game hasn't loaded it)",
+    TYPE_MONSTER = "kill",
+    TYPE_ITEM = "item",
+    LEARNED_TITLE = "mobs learned from your kills and loot:",
+    LEARNED_EMPTY = "no mobs learned yet: kill or loot a quest mob and it will be remembered.",
+    LEARNED_CLEARED = "learned mobs forgotten.",
     TEST_ON = "test mode ON: the ! shows on every mob. Type /qb test again to leave.",
     TEST_OFF = "test mode off.",
     SHOW_STATE = "the ! goes on: %s",
@@ -79,19 +92,18 @@ local L = {
     SHOW_BOTH = "nameplates and target frame",
     REASON_MANUAL = "manual list",
     REASON_QUESTIE = "Questie",
-    REASON_POLESTAR = "Polestar",
+    REASON_LEARNED = "learned from your kills/loot",
     REASON_LOG = "quest log",
     REASON_TOOLTIP = "game tooltip",
     WHY_MARKED = "|cff00ff00has the !|r because of: %s",
     WHY_NOT = "|cffff4040has no !|r",
-    WHY_DETAIL = "  Questie: %s | Polestar: %s | quest log: %s | tooltip: %s | manual list: %s",
+    WHY_DETAIL = "  Questie: %s | learned: %s | quest log: %s | tooltip: %s | manual list: %s",
     WHY_Q_YES = "objective",
     WHY_Q_NO = "not an objective",
     WHY_Q_OFF = "not loaded",
-    WHY_P_OFF = "not active",
     WHY_LOG_YES = "match",
     WHY_LOG_NO = "no match",
-    WHY_HINT = "  If it's for an item quest and no quest addon knows it, use /qb add.",
+    WHY_HINT = "  Item quest? Loot one and it is learned from then on, or use /qb add. /qb quests shows what the quest log says.",
     RESET_DONE = "default position and size restored.",
     ERROR_CHAT = "|cffff4040error|r (the game keeps working; /qb errors for details): %s",
     ERROR_PAUSED = "|cffff4040too many errors: the ! is paused until you reload (/reload).|r Please report it with /qb errors: " .. ISSUES_URL,
@@ -112,7 +124,8 @@ if locale == "esES" or locale == "esMX" then
     L.HELP_SIZE = "  /qb size N  - tamaño del icono (ahora %s)"
     L.HELP_XY = "  /qb x N | y N  - mover el icono (ahora x=%s y=%s)"
     L.HELP_QUESTIE = "  /qb questie on | off  - usar Questie (ahora: %s, cargado: %s)"
-    L.HELP_POLESTAR = "  /qb polestar on | off  - usar la base de datos de misiones de Polestar (ahora: %s, activa: %s)"
+    L.HELP_QUESTS = "  /qb quests  - ver los objetivos que QuestBang lee de tu registro de misiones"
+    L.HELP_LEARNED = "  /qb learned [clear]  - mobs aprendidos al matar y despojar (ahora: %d)"
     L.HELP_SHOW = "  /qb show placa | objetivo | ambos  - dónde sale la ! (ahora: %s)"
     L.HELP_TXY = "  /qb tx N | ty N  - mover la ! del marco de objetivo (ahora x=%s y=%s)"
     L.HELP_TEST = "  /qb test  - poner la ! en todos los mobs para colocarla"
@@ -130,7 +143,14 @@ if locale == "esES" or locale == "esMX" then
     L.LIST_EMPTY = "la lista manual está vacía."
     L.LIST_CLEARED = "lista manual vaciada."
     L.QUESTIE_STATE = "usar Questie: %s (cargado: %s)"
-    L.POLESTAR_STATE = "usar Polestar: %s (activo: %s)"
+    L.QUESTS_TITLE = "objetivos sin terminar en tu registro de misiones:"
+    L.QUESTS_NONE = "no hay objetivos sin terminar en tu registro de misiones."
+    L.QUESTS_UNNAMED = "(aún sin nombre: el juego no lo ha cargado)"
+    L.TYPE_MONSTER = "matar"
+    L.TYPE_ITEM = "objeto"
+    L.LEARNED_TITLE = "mobs aprendidos al matar y despojar:"
+    L.LEARNED_EMPTY = "aún no hay mobs aprendidos: mata o despoja un mob de misión y se recordará."
+    L.LEARNED_CLEARED = "mobs aprendidos olvidados."
     L.TEST_ON = "modo prueba ACTIVADO: la ! sale en todos los mobs. Repite /qb test para salir."
     L.TEST_OFF = "modo prueba desactivado."
     L.SHOW_STATE = "la ! sale en: %s"
@@ -139,19 +159,18 @@ if locale == "esES" or locale == "esMX" then
     L.SHOW_BOTH = "las placas y el marco de objetivo"
     L.REASON_MANUAL = "lista manual"
     L.REASON_QUESTIE = "Questie"
-    L.REASON_POLESTAR = "Polestar"
+    L.REASON_LEARNED = "aprendido al matar/despojar"
     L.REASON_LOG = "registro de misiones"
     L.REASON_TOOLTIP = "descripción del juego"
     L.WHY_MARKED = "|cff00ff00lleva la !|r por: %s"
     L.WHY_NOT = "|cffff4040no lleva la !|r"
-    L.WHY_DETAIL = "  Questie: %s | Polestar: %s | registro: %s | descripción: %s | lista manual: %s"
+    L.WHY_DETAIL = "  Questie: %s | aprendido: %s | registro: %s | descripción: %s | lista manual: %s"
     L.WHY_Q_YES = "es objetivo"
     L.WHY_Q_NO = "no es objetivo"
     L.WHY_Q_OFF = "no cargado"
-    L.WHY_P_OFF = "no activo"
     L.WHY_LOG_YES = "coincide"
     L.WHY_LOG_NO = "no coincide"
-    L.WHY_HINT = "  Si es de una misión de objetos y ningún addon de misiones lo sabe, usa /qb add."
+    L.WHY_HINT = "  ¿Misión de objetos? Despoja uno y se aprende para las siguientes, o usa /qb add. /qb quests muestra lo que dice el registro."
     L.RESET_DONE = "posición y tamaño por defecto."
     L.ERROR_CHAT = "|cffff4040error|r (el juego sigue funcionando; /qb errors para ver detalles): %s"
     L.ERROR_PAUSED = "|cffff4040demasiados errores: la ! queda en pausa hasta que recargues (/reload).|r Por favor, avísalo con /qb errors: " .. ISSUES_URL
@@ -164,7 +183,10 @@ local db
 local activeUnits = {}   -- [unitToken] = true while its nameplate exists
 local icons = {}         -- [unitToken] = icon frame
 local pool = {}
-local questTexts = {}    -- lowercase texts of unfinished "monster" objectives
+local objectives = {}    -- objectives in the quest log: see ScanQuestLog
+local objectiveByKey = {} -- ["questID:index"] = objective
+local lastCounts         -- ["questID:index"] = count at the previous scan (nil before the first)
+local hasUnnamed = false -- a kill line without a name yet (the game fills it in later)
 local targetIcon         -- icon frame on the target frame
 local testMode = false
 
@@ -281,39 +303,65 @@ local function FromQuestie(guid)
     return ok and icon ~= nil
 end
 
--- Polestar ---------------------------------------------------------------
--- Polestar.QuestDB keeps, for the quests in the log, which NPC ids each
--- unfinished objective needs: kill targets and every mob that drops a quest
--- item. Ids, not names: it works the same in any language.
+-- Names ------------------------------------------------------------------
+-- Objective lines and unit names are compared as words, after lowercasing and
+-- removing accents, so "Rastreador" and "rastreadores", "Dragón" and "dragones"
+-- or "Pathfinder" and "Pathfinders" match. English and Spanish plurals.
 
-local function PolestarDB()
-    local P = _G.Polestar
-    local Q = type(P) == "table" and P.QuestDB
-    if type(Q) == "table" and type(Q.ObjectivesForNpc) == "function" and type(Q.IsRunning) == "function" then
-        return Q
-    end
+local ACCENTS = {
+    ["á"] = "a", ["à"] = "a", ["â"] = "a", ["ä"] = "a", ["Á"] = "a", ["À"] = "a", ["Â"] = "a", ["Ä"] = "a",
+    ["é"] = "e", ["è"] = "e", ["ê"] = "e", ["ë"] = "e", ["É"] = "e", ["È"] = "e", ["Ê"] = "e", ["Ë"] = "e",
+    ["í"] = "i", ["ì"] = "i", ["î"] = "i", ["ï"] = "i", ["Í"] = "i", ["Ì"] = "i", ["Î"] = "i", ["Ï"] = "i",
+    ["ó"] = "o", ["ò"] = "o", ["ô"] = "o", ["ö"] = "o", ["Ó"] = "o", ["Ò"] = "o", ["Ô"] = "o", ["Ö"] = "o",
+    ["ú"] = "u", ["ù"] = "u", ["û"] = "u", ["ü"] = "u", ["Ú"] = "u", ["Ù"] = "u", ["Û"] = "u", ["Ü"] = "u",
+    ["ñ"] = "n", ["Ñ"] = "n", ["ç"] = "c", ["Ç"] = "c",
+}
+
+--- Lowercase words of a text, without accents or punctuation.
+local function Words(text)
+    local s = text:gsub("[\195][\128-\191]", ACCENTS):lower()
+    s = s:gsub("'", "")
+    local out = {}
+    for w in s:gmatch("[%w]+") do out[#out + 1] = w end
+    return out
 end
 
-local function PolestarReady()
-    local Q = PolestarDB()
-    if not Q then return false end
-    local ok, running = pcall(Q.IsRunning)
-    return ok and running and true or false
+--- Whether objective word b is name word a or one of its plurals (English or Spanish).
+local function WordMatches(a, b)
+    if a == b or b == a .. "s" or b == a .. "es" then return true end
+    local stem = a:sub(1, -2)
+    local last = a:sub(-1)
+    if last == "y" and b == stem .. "ies" then return true end     -- Harpy -> Harpies
+    if last == "f" and b == stem .. "ves" then return true end     -- Wolf -> Wolves
+    if last == "z" and b == stem .. "ces" then return true end     -- Lombriz -> Lombrices
+    if a:sub(-2) == "fe" and b == a:sub(1, -3) .. "ves" then return true end
+    if a:sub(-3) == "man" and b == a:sub(1, -4) .. "men" then return true end -- Watchman -> Watchmen
+    return false
 end
 
-local function FromPolestar(npcId)
-    if not db.usePolestar or not PolestarReady() then return false end
-    local id = tonumber(npcId)
-    if not id then return false end
-    local ok, list = pcall(PolestarDB().ObjectivesForNpc, id)
-    if not ok or type(list) ~= "table" then return false end
-    for _, o in ipairs(list) do
-        if type(o) == "table" and not o.done then
-            local entry = o.entry
-            if not (type(entry) == "table" and entry.ready) then return true end
+--- Whether the mob name's words appear, in order and together, in the objective's words.
+local function NameInWords(nameWords, lineWords)
+    local n = #nameWords
+    if n == 0 then return false end
+    for start = 1, #lineWords - n + 1 do
+        local all = true
+        for i = 1, n do
+            if not WordMatches(nameWords[i], lineWords[start + i - 1]) then
+                all = false
+                break
+            end
         end
+        if all then return true end
     end
     return false
+end
+
+--- An objective line's name: its text without the counts ("Kobold Vermin slain: 3/10",
+--- on some clients "3/10 Kobold Vermin slain"). A line of counts alone has no name yet.
+local function ObjectiveLabel(text)
+    local s = text:gsub("|4[^|;]*;", ""):gsub("\194\160", " ")
+    s = s:gsub("^%s*%d+%s*/%s*%d+%s*", ""):gsub("[%s:]*%d+%s*/%s*%d+%s*$", "")
+    return (s:gsub("^%s+", ""):gsub("%s+$", ""))
 end
 
 -- Quest log --------------------------------------------------------------
@@ -330,38 +378,187 @@ end
 local function GetEntry(index)
     if C_QuestLog and C_QuestLog.GetInfo then
         local info = C_QuestLog.GetInfo(index)
-        if info then return info.questID, info.isHeader end
+        if info then return info.questID, info.isHeader, info.title end
     elseif GetQuestLogTitle then
-        local _, _, _, isHeader, _, _, _, questID = GetQuestLogTitle(index)
-        return questID, isHeader
+        local title, _, _, isHeader, _, _, _, questID = GetQuestLogTitle(index)
+        return questID, isHeader, title
+    end
+end
+
+-- Learning from kills and loot ---------------------------------------------
+-- When a kill objective goes up right after a mob died, or an item objective
+-- right after looting a corpse, that mob is remembered (by NPC id) for that
+-- objective. Only when one kind of mob can have done it, so it never guesses.
+
+local DEATH_WINDOW = 4  -- seconds between a death and the objective going up
+local LOOT_WINDOW = 4   -- seconds after the loot window closes
+local recentDeaths = {} -- { npcId =, name =, t = }
+local deathSeen = {}    -- [guid] = true: each death counted once
+local deathSeenCount = 0
+local lootSources = {}  -- [npcId] = name, corpses in the open loot window
+local lootOpen, lootClosedAt = false, nil
+
+local function Now() return GetTime and GetTime() or 0 end
+
+local function RecordDeath(unit)
+    if not (UnitIsDead and UnitIsDead(unit)) then return end
+    local guid, npcId, name = GetNpcInfo(unit)
+    if not guid or deathSeen[guid] then return end
+    if deathSeenCount > 500 then wipe(deathSeen); deathSeenCount = 0 end
+    deathSeen[guid] = true
+    deathSeenCount = deathSeenCount + 1
+    local now = Now()
+    for i = #recentDeaths, 1, -1 do
+        if now - recentDeaths[i].t > DEATH_WINDOW * 3 then table.remove(recentDeaths, i) end
+    end
+    recentDeaths[#recentDeaths + 1] = { npcId = npcId, name = name, t = now }
+end
+
+local function NpcIdFromGUID(guid)
+    if type(guid) ~= "string" or IsSecret(guid) then return end
+    local kind, _, _, _, _, npcId = strsplit("-", guid)
+    if (kind == "Creature" or kind == "Vehicle") and npcId then return npcId end
+end
+
+local function RecordLootSources()
+    wipe(lootSources)
+    lootOpen, lootClosedAt = true, nil
+    if not (GetNumLootItems and GetLootSourceInfo) then
+        -- Client without loot sources: the dead target is the corpse being looted.
+        local guid, npcId, name = GetNpcInfo("target")
+        if guid and UnitIsDead and UnitIsDead("target") then lootSources[npcId] = name end
+        return
+    end
+    for slot = 1, GetNumLootItems() or 0 do
+        local info = { GetLootSourceInfo(slot) }
+        for i = 1, #info, 2 do
+            local npcId = NpcIdFromGUID(info[i])
+            if npcId then lootSources[npcId] = lootSources[npcId] or false end
+        end
+    end
+    -- Names, when the corpse is the target or the mouseover.
+    for _, unit in ipairs({ "target", "mouseover" }) do
+        local guid, npcId, name = GetNpcInfo(unit)
+        if guid and lootSources[npcId] == false then lootSources[npcId] = name end
+    end
+end
+
+--- The one kind of mob that can explain an objective going up, or nil.
+local function PickCandidate(candidates, objective)
+    local only, count = nil, 0
+    for npcId in pairs(candidates) do
+        only, count = npcId, count + 1
+    end
+    if count == 1 then return only end
+    if count == 0 then return end
+    -- Several kinds died: keep the ones whose name is the objective's.
+    local match, matches = nil, 0
+    for npcId, name in pairs(candidates) do
+        if type(name) == "string" and NameInWords(Words(name), objective.words) then
+            match, matches = npcId, matches + 1
+        end
+    end
+    if matches == 1 then return match end
+end
+
+local function Learn(npcId, name, objective)
+    local entry = db.learned[npcId]
+    if type(entry) ~= "table" or type(entry.objectives) ~= "table" then
+        entry = { objectives = {} }
+        db.learned[npcId] = entry
+    end
+    if type(name) == "string" then entry.name = name end
+    entry.objectives[objective.key] = true
+end
+
+--- Compares the objective counts with the previous scan and learns who made them go up.
+local function LearnFromProgress(counts)
+    if not db.useLearning or not lastCounts then return end
+    local now = Now()
+    for key, count in pairs(counts) do
+        local before = lastCounts[key]
+        local o = objectiveByKey[key]
+        if o and before and count > before then
+            local candidates = {}
+            if o.type == "monster" then
+                for _, d in ipairs(recentDeaths) do
+                    if now - d.t <= DEATH_WINDOW then
+                        candidates[d.npcId] = d.name or candidates[d.npcId] or false
+                    end
+                end
+            elseif o.type == "item" and (lootOpen or (lootClosedAt and now - lootClosedAt <= LOOT_WINDOW)) then
+                for npcId, name in pairs(lootSources) do candidates[npcId] = name end
+            end
+            local npcId = PickCandidate(candidates, o)
+            if npcId then Learn(npcId, candidates[npcId], o) end
+        end
     end
 end
 
 local function ScanQuestLog()
-    wipe(questTexts)
+    wipe(objectives)
+    wipe(objectiveByKey)
+    hasUnnamed = false
     if not (C_QuestLog and C_QuestLog.GetQuestObjectives) then return end
 
+    local counts = {}
     for i = 1, GetNumEntries() do
-        local questID, isHeader = GetEntry(i)
+        local questID, isHeader, title = GetEntry(i)
         if type(questID) == "number" and questID > 0 and not isHeader then
-            local ok, objectives = pcall(C_QuestLog.GetQuestObjectives, questID)
-            if ok and type(objectives) == "table" then
-                for _, o in ipairs(objectives) do
-                    if type(o) == "table" and o.type == "monster" and not o.finished
-                        and type(o.text) == "string" and not IsSecret(o.text) then
-                        questTexts[#questTexts + 1] = o.text:lower()
+            local ok, list = pcall(C_QuestLog.GetQuestObjectives, questID)
+            if ok and type(list) == "table" then
+                for index, o in ipairs(list) do
+                    if type(o) == "table" and not IsSecret(o.text) then
+                        local text = type(o.text) == "string" and o.text or ""
+                        local have, need = tonumber(o.numFulfilled), tonumber(o.numRequired)
+                        local finished = o.finished and true or false
+                        if not finished and have and need and need > 0 and have >= need then finished = true end
+                        local label = ObjectiveLabel(text)
+                        local entry = {
+                            key = questID .. ":" .. index,
+                            questID = questID,
+                            title = type(title) == "string" and title or tostring(questID),
+                            type = type(o.type) == "string" and o.type or "",
+                            finished = finished,
+                            text = text,
+                            label = label,
+                            words = Words(label),
+                        }
+                        objectives[#objectives + 1] = entry
+                        objectiveByKey[entry.key] = entry
+                        if have then counts[entry.key] = have end
+                        if entry.type == "monster" and not finished and #entry.words <= 1 then
+                            -- " slain: 0/8": the game hasn't loaded the name yet.
+                            hasUnnamed = true
+                        end
                     end
                 end
             end
         end
     end
+
+    LearnFromProgress(counts)
+    lastCounts = counts
 end
 
 local function FromQuestLog(name)
-    if not db.useQuestLog or not name then return false end
-    local lname = name:lower()
-    for _, text in ipairs(questTexts) do
-        if text:find(lname, 1, true) then return true end
+    if not db.useQuestLog or type(name) ~= "string" then return false end
+    local nameWords = Words(name)
+    for _, o in ipairs(objectives) do
+        if o.type == "monster" and not o.finished and NameInWords(nameWords, o.words) then
+            return true
+        end
+    end
+    return false
+end
+
+local function FromLearned(npcId)
+    if not db.useLearning then return false end
+    local entry = db.learned[npcId]
+    if type(entry) ~= "table" or type(entry.objectives) ~= "table" then return false end
+    for key in pairs(entry.objectives) do
+        local o = objectiveByKey[key]
+        if o and not o.finished then return true end
     end
     return false
 end
@@ -435,7 +632,7 @@ local function ShouldMark(unit)
 
     if FromManual(npcId) then return true, L.REASON_MANUAL end
     if FromQuestie(guid) then return true, L.REASON_QUESTIE end
-    if FromPolestar(npcId) then return true, L.REASON_POLESTAR end
+    if FromLearned(npcId) then return true, L.REASON_LEARNED end
     if FromQuestLog(name) then return true, L.REASON_LOG end
     if FromTooltip(unit) then return true, L.REASON_TOOLTIP end
     return false
@@ -623,6 +820,12 @@ local function ShowText()
     return L.SHOW_NAMEPLATE
 end
 
+local function CountLearned()
+    local n = 0
+    for _ in pairs(db.learned) do n = n + 1 end
+    return n
+end
+
 local function PrintHelp()
     Msg(L.HELP_TITLE)
     print(L.HELP_ONOFF:format(OnOff(db.enabled)))
@@ -634,7 +837,8 @@ local function PrintHelp()
     print(L.HELP_SHOW:format(ShowText()))
     print(L.HELP_TXY:format(db.targetX, db.targetY))
     print(L.HELP_QUESTIE:format(OnOff(db.useQuestie), OnOff(QuestieReady())))
-    print(L.HELP_POLESTAR:format(OnOff(db.usePolestar), OnOff(PolestarReady())))
+    print(L.HELP_QUESTS)
+    print(L.HELP_LEARNED:format(CountLearned()))
     print(L.HELP_TEST)
     print(L.HELP_WHY)
     print(L.HELP_ERRORS:format(#db.errors))
@@ -712,7 +916,10 @@ handlers.ty = NumberSetter("targetY", -200, 200)
 
 handlers.show = function(arg)
     local mode = arg and SHOW_ALIASES[arg]
-    if mode then db.show = mode end
+    if mode then
+        db.show = mode
+        db.showChosen = true
+    end
     Msg(L.SHOW_STATE:format(ShowText()))
     RefreshAll()
 end
@@ -725,12 +932,49 @@ handlers.questie = function(arg)
     RefreshAll()
 end
 
-handlers.polestar = function(arg)
-    if arg == "on" then db.usePolestar = true
-    elseif arg == "off" then db.usePolestar = false
+handlers.quests = function()
+    ScanQuestLog()
+    local lastQuest, any = nil, false
+    for _, o in ipairs(objectives) do
+        if not o.finished and (o.type == "monster" or o.type == "item") then
+            if not any then Msg(L.QUESTS_TITLE) end
+            any = true
+            if o.questID ~= lastQuest then
+                print(L.QUESTS_QUEST:format(o.title))
+                lastQuest = o.questID
+            end
+            local kind = o.type == "monster" and L.TYPE_MONSTER or L.TYPE_ITEM
+            local text = o.text ~= "" and o.text or L.QUESTS_UNNAMED
+            if o.type == "monster" and #o.words <= 1 then text = text .. " " .. L.QUESTS_UNNAMED end
+            print(L.QUESTS_LINE:format(kind, text))
+        end
     end
-    Msg(L.POLESTAR_STATE:format(OnOff(db.usePolestar), OnOff(PolestarReady())))
-    RefreshAll()
+    if not any then Msg(L.QUESTS_NONE) end
+end
+
+handlers.learned = function(arg)
+    if arg == "clear" then
+        wipe(db.learned)
+        Msg(L.LEARNED_CLEARED)
+        RefreshAll()
+        return
+    end
+    ScanQuestLog()
+    local any = false
+    for npcId, entry in pairs(db.learned) do
+        if type(entry) == "table" and type(entry.objectives) == "table" then
+            if not any then Msg(L.LEARNED_TITLE) end
+            any = true
+            local quests = {}
+            for key in pairs(entry.objectives) do
+                local o = objectiveByKey[key]
+                quests[#quests + 1] = o and o.title or key
+            end
+            table.sort(quests)
+            print("  " .. tostring(entry.name or ("NPC " .. npcId)) .. " (" .. tostring(npcId) .. "): " .. table.concat(quests, ", "))
+        end
+    end
+    if not any then Msg(L.LEARNED_EMPTY) end
 end
 
 handlers.test = function()
@@ -749,10 +993,10 @@ handlers.why = function()
     local mark, reason = ShouldMark("target")
     Msg((name or "?") .. " (NPC " .. npcId .. "): " .. (mark and L.WHY_MARKED:format(reason) or L.WHY_NOT))
     local questie = QuestieReady() and (FromQuestie(guid) and L.WHY_Q_YES or L.WHY_Q_NO) or L.WHY_Q_OFF
-    local polestar = PolestarReady() and (FromPolestar(npcId) and L.WHY_Q_YES or L.WHY_Q_NO) or L.WHY_P_OFF
+    local learned = FromLearned(npcId) and L.YES or L.NO
     local log = FromQuestLog(name) and L.WHY_LOG_YES or L.WHY_LOG_NO
     local tooltip = FromTooltip("target") and L.WHY_Q_YES or L.WHY_Q_NO
-    print(L.WHY_DETAIL:format(questie, polestar, log, tooltip, FromManual(npcId) and L.YES or L.NO))
+    print(L.WHY_DETAIL:format(questie, learned, log, tooltip, FromManual(npcId) and L.YES or L.NO))
     if not mark then
         print(L.WHY_HINT)
     end
@@ -813,13 +1057,11 @@ events:RegisterEvent("QUEST_LOG_UPDATE")
 events:RegisterEvent("UNIT_QUEST_LOG_CHANGED")
 events:RegisterEvent("UNIT_NAME_UPDATE") -- a mob that turns into another (Deep Strider -> Zapped Deep Strider)
 events:RegisterEvent("PLAYER_TARGET_CHANGED")
-if events.RegisterUnitEvent then
-    events:RegisterUnitEvent("UNIT_HEALTH", "target") -- the target dies: its ! goes away
-else
-    events:RegisterEvent("UNIT_HEALTH")
-end
+events:RegisterEvent("UNIT_HEALTH")   -- a mob dies: the target's ! goes away, and kills are learned
+events:RegisterEvent("LOOT_OPENED")   -- which corpses are being looted, to learn item drops
+events:RegisterEvent("LOOT_CLOSED")
 
-local questieHooked, polestarHooked = false, false
+local questieHooked = false
 
 local function HookQuestie()
     if questieHooked then return end
@@ -834,18 +1076,6 @@ local function HookQuestie()
     end
 end
 
--- Polestar updates its objective index a moment after the quest log changes:
--- refresh again when it says so, so a finished objective loses the "!" at once.
-local function HookPolestar()
-    if polestarHooked then return end
-    local P = _G.Polestar
-    if not (type(P) == "table" and type(P.On) == "function") then return end
-    polestarHooked = true
-    local refresh = Safe(function() RequestRefresh(false) end)
-    pcall(P.On, "QUESTDB_UPDATED", refresh)
-    pcall(P.On, "QUESTDB_STARTED", refresh)
-end
-
 local function InitDB()
     if type(QuestBangDB) ~= "table" then QuestBangDB = {} end
     db = QuestBangDB
@@ -854,6 +1084,10 @@ local function InitDB()
             db[k] = type(v) == "table" and {} or v
         end
     end
+    -- 1.3.0: the ! goes on the target frame too unless the player chose otherwise
+    -- (before, "nameplate" was the default, so with nameplates off nothing showed).
+    if not db.showChosen then db.show = "both" end
+    db.usePolestar = nil
 end
 
 local function OnEvent(_, event, arg1)
@@ -861,11 +1095,8 @@ local function OnEvent(_, event, arg1)
         if arg1 == ADDON_NAME then
             InitDB()
             if _G.Questie then HookQuestie() end
-            if _G.Polestar then HookPolestar() end
         elseif arg1 == "Questie" and db then
             HookQuestie()
-        elseif arg1 == "Polestar" and db then
-            HookPolestar()
         end
         return
     end
@@ -873,13 +1104,15 @@ local function OnEvent(_, event, arg1)
     if not db or paused then return end
 
     if event == "PLAYER_ENTERING_WORLD" then
-        if _G.Polestar then HookPolestar() end
         CollectExistingPlates()
         RequestRefresh(true)
     elseif event == "NAME_PLATE_UNIT_ADDED" then
         activeUnits[arg1] = true
+        -- A kill line without its name gets it once the game has seen the mob: read again.
+        if hasUnnamed then RequestRefresh(true) end
         UpdateUnit(arg1)
     elseif event == "NAME_PLATE_UNIT_REMOVED" then
+        RecordDeath(arg1) -- a mob's nameplate goes away when it dies
         activeUnits[arg1] = nil
         HideIcon(arg1)
     elseif event == "UNIT_NAME_UPDATE" then
@@ -888,10 +1121,14 @@ local function OnEvent(_, event, arg1)
     elseif event == "PLAYER_TARGET_CHANGED" then
         UpdateTarget()
     elseif event == "UNIT_HEALTH" then
-        -- Fires many times a second in combat: only look for the target dying.
+        RecordDeath(arg1)
         if arg1 == "target" and targetIcon and targetIcon:IsShown() and UnitIsDead("target") then
             HideTargetIcon()
         end
+    elseif event == "LOOT_OPENED" then
+        RecordLootSources()
+    elseif event == "LOOT_CLOSED" then
+        lootOpen, lootClosedAt = false, Now()
     elseif event == "QUEST_LOG_UPDATE" then
         RequestRefresh(true)
     elseif event == "UNIT_QUEST_LOG_CHANGED" then
@@ -901,7 +1138,7 @@ end
 
 local SafeOnEvent = Safe(OnEvent)
 events:SetScript("OnEvent", function(self, event, arg1, ...)
-    -- UNIT_HEALTH can fire for every unit very often: drop the others before any work.
-    if event == "UNIT_HEALTH" and arg1 ~= "target" then return end
+    -- UNIT_HEALTH fires for every unit very often: only the target and mobs with a nameplate.
+    if event == "UNIT_HEALTH" and arg1 ~= "target" and not activeUnits[arg1] then return end
     return SafeOnEvent(self, event, arg1, ...)
 end)
