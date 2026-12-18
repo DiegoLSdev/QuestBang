@@ -135,7 +135,17 @@ C_TooltipInfo = { GetUnit = function(u) return tooltipData[u] end }
 ----------------------------------------------------------------------
 -- Load the addon
 ----------------------------------------------------------------------
-assert(loadfile("Core.lua"))("QuestBang", {})
+-- The real Data.lua must load; the tests use a small database of their own.
+local realNs = {}
+assert(loadfile("Data.lua"))("QuestBang", realNs)
+assert(type(realNs.Data) == "table" and realNs.Data[4293] and realNs.Data[5082], "Data.lua did not load")
+local itemNames = {}  -- [itemID] = name, as GetItemInfo returns it once cached
+GetItemInfo = function(id) return itemNames[id] end
+local testNs = { Data = {
+    [4293] = { i = { [12230] = { 7086, 7092, 14345 } } },          -- A Sample of Slime...
+    [601] = { k = { 9001 }, i = { [5001] = { 9002 } }, u = { 9003 } },
+} }
+assert(loadfile("Core.lua"))("QuestBang", testNs)
 assert(eventHandler, "Core.lua did not register an OnEvent handler")
 local function Fire(event, ...) eventHandler(nil, event, ...) end
 Fire("ADDON_LOADED", "QuestBang")
@@ -614,6 +624,92 @@ RemovePlate("nameplate26"); RemovePlate("nameplate29")
 questLog = {}
 QuestLogChanged()
 
+----------------------------------------------------------------------
+-- 1.4.0: built-in quest database (by ids, any language)
+----------------------------------------------------------------------
+Check("the real database knows A Sample of Slime's oozes", realNs.Data[4293].i[12230][2], 7092)
+
+-- A Sample of Slime...: the oozes drop Felwood Slime Samples, which are not an objective
+questLog = {
+    { questID = 4293, isHeader = false, title = "A Sample of Slime...", objectives = {
+        { text = "Corrupted Felwood Sample: 0/5", type = "item", finished = false, numFulfilled = 0, numRequired = 5 },
+    } },
+}
+QuestLogChanged()
+AddPlate("nameplate30", Creature("7092", "Tainted Ooze"))
+AddPlate("nameplate31", Creature("7093", "Vile Ooze"))
+Check("database: Tainted Ooze is marked for A Sample of Slime", Marked("nameplate30"), true)
+Check("database: an ooze not in the quest is not marked", Marked("nameplate31"), false)
+units.nameplate30.name = "Moco corrupto"
+Fire("UNIT_NAME_UPDATE", "nameplate30")
+Check("database: same with a Spanish client (by NPC id)", Marked("nameplate30"), true)
+units.target = units.nameplate30
+printed = {}
+Slash("why")
+Check("/qb why says it comes from the quest database", (printed[1] or ""):find("quest database", 1, true) ~= nil, true)
+units.target = nil
+questLog[1].objectives[1].numFulfilled = 5
+questLog[1].objectives[1].finished = true
+QuestLogChanged()
+Check("database: quest complete, no more !", Marked("nameplate30"), false)
+questLog = {}
+QuestLogChanged()
+Check("database: quest not in the log, no !", Marked("nameplate30"), false)
+
+-- Per objective: kill line, item line, use-on mob
+questLog = {
+    { questID = 601, isHeader = false, title = "Brutes", objectives = {
+        { text = "Gnoll Brutes slain: 0/5", type = "monster", finished = false, numFulfilled = 0, numRequired = 5 },
+        { text = "Brute Ear: 0/3", type = "item", finished = false, numFulfilled = 0, numRequired = 3 },
+    } },
+}
+itemNames[5001] = "Brute Ear"
+QuestLogChanged()
+AddPlate("nameplate32", Creature("9001", "Gnoll Brute"))
+AddPlate("nameplate33", Creature("9002", "Gnoll Earbiter"))
+AddPlate("nameplate34", Creature("9003", "Wounded Gnoll"))
+Check("database: kill mob marked", Marked("nameplate32"), true)
+Check("database: item dropper marked", Marked("nameplate33"), true)
+Check("database: mob to use an item on marked", Marked("nameplate34"), true)
+questLog[1].objectives[1].numFulfilled = 5
+questLog[1].objectives[1].finished = true
+QuestLogChanged()
+Check("database: kill line done -> that mob loses the !", Marked("nameplate32"), false)
+Check("database: the item dropper keeps it", Marked("nameplate33"), true)
+itemNames[5001] = nil
+QuestLogChanged()
+Check("database: item name not loaded yet -> marked while the quest is open", Marked("nameplate33"), true)
+itemNames[5001] = "Brute Ear"
+questLog[1].objectives[2].numFulfilled = 3
+questLog[1].objectives[2].finished = true
+QuestLogChanged()
+Check("database: everything done -> no !", Marked("nameplate33") or Marked("nameplate34"), false)
+Slash("questie off")
+questLog[1].objectives[2].finished = false
+questLog[1].objectives[2].numFulfilled = 1
+QuestLogChanged()
+Check("database works without Questie", Marked("nameplate33"), true)
+Slash("questie on")
+for _, u in ipairs({ "nameplate30", "nameplate31", "nameplate32", "nameplate33", "nameplate34" }) do RemovePlate(u) end
+
+-- Learning: an item made by using a quest item on a corpse (no loot window)
+questLog = {
+    { questID = 4512, isHeader = false, title = "A Little Slime Goes a Long Way", objectives = {
+        { text = "Filled Tainted Ooze Jar: 0/6", type = "item", finished = false, numFulfilled = 0, numRequired = 6 },
+    } },
+}
+QuestLogChanged()
+clock = clock + 30
+units.target = Creature("7092", "Tainted Ooze")
+units.target.dead = true
+questLog[1].objectives[1].numFulfilled = 1
+QuestLogChanged()
+Check("learning: item from using a jar on the targeted corpse", QuestBangDB.learned["7092"] ~= nil, true)
+units.target = nil
+Slash("learned clear")
+questLog = {}
+QuestLogChanged()
+
 -- Errors are caught, told once with the addon's name, and kept for /qb errors
 local brokenUnit = "nameplate10"
 local realGetPlate = C_NamePlate.GetNamePlateForUnit
@@ -681,6 +777,27 @@ Fire("ADDON_LOADED", "QuestBang")
 printed = {}
 Slash("loquesea")
 Check("esES client prints the help in Spanish", (printed[1] or ""):find("comandos", 1, true) ~= nil, true)
+
+-- With the real Data.lua: Tainted Ooze for A Sample of Slime..., Winterfall for Threat of the Winterfall
+assert(loadfile("Core.lua"))("QuestBang", realNs)
+Fire("ADDON_LOADED", "QuestBang")
+questLog = {
+    { questID = 4293, isHeader = false, title = "A Sample of Slime...", objectives = {
+        { text = "Muestra corrupta de Frondavil: 0/5", type = "item", finished = false, numFulfilled = 0, numRequired = 5 },
+    } },
+    { questID = 5082, isHeader = false, title = "Threat of the Winterfall", objectives = {
+        { text = " slain: 0/8", type = "monster", finished = false, numFulfilled = 0, numRequired = 8 },
+    } },
+}
+Fire("PLAYER_ENTERING_WORLD")
+FlushTimers()
+AddPlate("nameplate40", Creature("7092", "Moco corrupto"))
+AddPlate("nameplate41", Creature("7442", "Rastreador Fauces de Invierno"))
+AddPlate("nameplate42", Creature("7439", "Chamán Fauces de Invierno"))
+FlushTimers()
+Check("real database: Tainted Ooze (Spanish client) for A Sample of Slime", Marked("nameplate40"), true)
+Check("real database: Winterfall Pathfinder even with an unnamed kill line", Marked("nameplate41"), true)
+Check("real database: Winterfall Shaman isn't part of Threat of the Winterfall", Marked("nameplate42"), false)
 
 ----------------------------------------------------------------------
 io.write(string.format("\n%d/%d tests passed\n", total - failures, total))

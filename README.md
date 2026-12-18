@@ -9,12 +9,13 @@ It works **on its own**: no quest addon needed. Nothing else on the bars changes
 ## Where it gets the mobs from
 
 1. **Manual list**: `/qb add` with the mob targeted.
-2. **Questie** (optional, if installed): kill-objective mobs and mobs that drop quest items.
-3. **Learned from your kills and loot**: when killing or looting a mob makes an objective go up, that kind of mob (by NPC id) is remembered for that objective. This covers item drops and objectives whose text doesn't name the mob. It only learns when a single kind of mob can explain it, so it never guesses. Learned mobs are kept between sessions and characters.
-4. **Quest log**: unfinished kill objectives that name the mob, allowing English and Spanish plurals and accents (*Winterfall Pathfinders* → *Winterfall Pathfinder*, *Rastreadores Fauces de Invierno* → *Rastreador Fauces de Invierno*, *Gray Wolves* → *Gray Wolf*, *Dragones* → *Dragón*).
-5. **The game's own unit tooltip**: quest objective lines the client adds to it (read by line type, not by text).
+2. **Built-in quest database**: for every classic quest, which mobs to kill and which mobs drop its items, by NPC id (so any client language). It also knows items that aren't objectives themselves: for *A Sample of Slime...*, the *Tainted Oozes* that drop *Felwood Slime Samples*. Generated from [pfQuest](https://github.com/shagu/pfQuest)'s database (MIT, see `LICENSE-DATA.txt`).
+3. **Questie** (optional, if installed): kill-objective mobs and mobs that drop quest items.
+4. **Learned from your kills and loot**: when killing or looting a mob makes an objective go up, that kind of mob (by NPC id) is remembered for that objective. This covers item drops and objectives whose text doesn't name the mob. It only learns when a single kind of mob can explain it, so it never guesses. Learned mobs are kept between sessions and characters.
+5. **Quest log**: unfinished kill objectives that name the mob, allowing English and Spanish plurals and accents (*Winterfall Pathfinders* → *Winterfall Pathfinder*, *Rastreadores Fauces de Invierno* → *Rastreador Fauces de Invierno*, *Gray Wolves* → *Gray Wolf*, *Dragones* → *Dragón*).
+6. **The game's own unit tooltip**: quest objective lines the client adds to it (read by line type, not by text).
 
-It works the same with an English or a Spanish client.
+It works the same with an English or a Spanish client. Quests that only exist on WoW Forever aren't in the database: for those, the quest log, learning and `/qb add` still work.
 
 The "!" disappears once that objective is done.
 
@@ -51,6 +52,7 @@ Download the zip of the latest version from [Releases](../../releases) and extra
 ## Files
 
 - `QuestBang.toc`
+- `Data.lua`: the quest database (generated: `python3 tools/gen_data.py <pfQuest>/db > Data.lua`).
 - `Core.lua`: detection, icons, events, commands and localization.
 - `tests/run.lua`: out-of-game tests (`lua5.1 tests/run.lua`).
 - `docs/banner.png`: README banner (not included in the Release zip).

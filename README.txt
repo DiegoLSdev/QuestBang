@@ -9,6 +9,9 @@ Nothing else on the bars changes (Blizzard frames and nameplates,
 BetterBlizzFrames / BetterBlizzPlates, Platynator).
 
 It knows which mobs to mark from:
+  - Its own quest database (by NPC id, any language): mobs to kill
+    and mobs that drop quest items, from pfQuest (MIT, see
+    LICENSE-DATA.txt).
   - Your manual list: /qb add with the mob targeted.
   - Questie (optional): kill-objective mobs and mobs that drop
     quest items.

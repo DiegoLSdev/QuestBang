@@ -4,6 +4,12 @@ All QuestBang versions. Each version's text is used as the GitHub Release notes.
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-18
+
+- **Built-in quest database**: QuestBang now knows, for every classic quest, which mobs to kill and which mobs drop its items, by NPC id (any client language). It also covers items that aren't objectives themselves: **A Sample of Slime...** now marks the *Tainted Oozes* (and *Cursed Oozes*) that drop *Felwood Slime Samples*. Each kill or item line still loses its "!" once it is done; the rest when the quest is complete. Generated from pfQuest's database (MIT, `LICENSE-DATA.txt`).
+- Learning also covers items made by using a quest item on a targeted corpse (ooze jars).
+- `/qb why` shows the database column.
+
 ## [1.3.0] - 2026-12-09
 
 - **Fixed: mobs not marked when the objective uses a plural**, e.g. *Threat of the Winterfall*: "Winterfall Pathfinders slain" now marks *Winterfall Pathfinder*, *Den Watcher* and *Totemic*. English and Spanish plurals and accents are understood (*Rastreadores Fauces de Invierno* → *Rastreador Fauces de Invierno*, *Gray Wolves* → *Gray Wolf*, *Dragones* → *Dragón*).

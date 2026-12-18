@@ -3,6 +3,9 @@
 -- with an English or a Spanish client. Sources, in order:
 --   1. Manual list: /qb add with the mob targeted.
 --   2. Questie (optional, if loaded): kill-objective mobs and mobs that drop quest items.
+--   2b. Built-in quest database (Data.lua, from pfQuest, MIT): for every classic quest, the
+--      NPC ids to kill and the NPC ids that drop its items, including items that are not
+--      objectives themselves (A Sample of Slime...: Felwood Slime Samples from oozes).
 --   3. Learned: a mob whose kill or loot made an objective go up is remembered by NPC id
 --      (any language, any objective wording, item drops too).
 --   4. Quest log: unfinished kill objectives whose name matches the mob's name, allowing
@@ -14,9 +17,10 @@
 -- addons) runs protected. An error is reported once in chat as "QuestBang: error ...",
 -- kept in QuestBangDB.errors (/qb errors) and never breaks the game or other addons.
 
-local ADDON_NAME = ...
+local ADDON_NAME, ns = ...
+ns = type(ns) == "table" and ns or {}
 
-local VERSION = "1.3.0"
+local VERSION = "1.4.0"
 local ICON_TEXTURE = "Interface\\GossipFrame\\AvailableQuestIcon"
 local PREFIX = "|cffffd100QuestBang|r: "
 local ISSUES_URL = "https://github.com/DiegoLSdev/QuestBang/issues"
@@ -27,6 +31,7 @@ local DEFAULTS = {
     enabled = true,
     useQuestie = true,
     useQuestLog = true,
+    useDatabase = true,
     useLearning = true,
     useTooltip = true,
     show = "both", -- where the ! goes: "nameplate", "target" or "both"
@@ -93,11 +98,12 @@ local L = {
     REASON_MANUAL = "manual list",
     REASON_QUESTIE = "Questie",
     REASON_LEARNED = "learned from your kills/loot",
+    REASON_DATABASE = "quest database",
     REASON_LOG = "quest log",
     REASON_TOOLTIP = "game tooltip",
     WHY_MARKED = "|cff00ff00has the !|r because of: %s",
     WHY_NOT = "|cffff4040has no !|r",
-    WHY_DETAIL = "  Questie: %s | learned: %s | quest log: %s | tooltip: %s | manual list: %s",
+    WHY_DETAIL = "  database: %s | Questie: %s | learned: %s | quest log: %s | tooltip: %s | manual list: %s",
     WHY_Q_YES = "objective",
     WHY_Q_NO = "not an objective",
     WHY_Q_OFF = "not loaded",
@@ -160,11 +166,12 @@ if locale == "esES" or locale == "esMX" then
     L.REASON_MANUAL = "lista manual"
     L.REASON_QUESTIE = "Questie"
     L.REASON_LEARNED = "aprendido al matar/despojar"
+    L.REASON_DATABASE = "base de datos de misiones"
     L.REASON_LOG = "registro de misiones"
     L.REASON_TOOLTIP = "descripción del juego"
     L.WHY_MARKED = "|cff00ff00lleva la !|r por: %s"
     L.WHY_NOT = "|cffff4040no lleva la !|r"
-    L.WHY_DETAIL = "  Questie: %s | aprendido: %s | registro: %s | descripción: %s | lista manual: %s"
+    L.WHY_DETAIL = "  base de datos: %s | Questie: %s | aprendido: %s | registro: %s | descripción: %s | lista manual: %s"
     L.WHY_Q_YES = "es objetivo"
     L.WHY_Q_NO = "no es objetivo"
     L.WHY_Q_OFF = "no cargado"
@@ -185,6 +192,8 @@ local icons = {}         -- [unitToken] = icon frame
 local pool = {}
 local objectives = {}    -- objectives in the quest log: see ScanQuestLog
 local objectiveByKey = {} -- ["questID:index"] = objective
+local questsInLog = {}   -- [questID] = { objectives = { ... }, complete = bool }
+local dbIndex = {}       -- [npcId string] = { { questID =, kind = "k"|"i"|"u", item = itemID }, ... } for quests in the log
 local lastCounts         -- ["questID:index"] = count at the previous scan (nil before the first)
 local hasUnnamed = false -- a kill line without a name yet (the game fills it in later)
 local targetIcon         -- icon frame on the target frame
@@ -486,8 +495,15 @@ local function LearnFromProgress(counts)
                         candidates[d.npcId] = d.name or candidates[d.npcId] or false
                     end
                 end
-            elseif o.type == "item" and (lootOpen or (lootClosedAt and now - lootClosedAt <= LOOT_WINDOW)) then
-                for npcId, name in pairs(lootSources) do candidates[npcId] = name end
+            elseif o.type == "item" then
+                if lootOpen or (lootClosedAt and now - lootClosedAt <= LOOT_WINDOW) then
+                    for npcId, name in pairs(lootSources) do candidates[npcId] = name end
+                end
+                if not next(candidates) and UnitIsDead and UnitIsDead("target") then
+                    -- An item made by using a quest item on a corpse (an ooze jar): the targeted corpse.
+                    local guid, npcId, name = GetNpcInfo("target")
+                    if guid then candidates[npcId] = name end
+                end
             end
             local npcId = PickCandidate(candidates, o)
             if npcId then Learn(npcId, candidates[npcId], o) end
@@ -495,9 +511,12 @@ local function LearnFromProgress(counts)
     end
 end
 
+local BuildDatabaseIndex -- below
+
 local function ScanQuestLog()
     wipe(objectives)
     wipe(objectiveByKey)
+    wipe(questsInLog)
     hasUnnamed = false
     if not (C_QuestLog and C_QuestLog.GetQuestObjectives) then return end
 
@@ -505,6 +524,8 @@ local function ScanQuestLog()
     for i = 1, GetNumEntries() do
         local questID, isHeader, title = GetEntry(i)
         if type(questID) == "number" and questID > 0 and not isHeader then
+            local quest = { objectives = {} }
+            questsInLog[questID] = quest
             local ok, list = pcall(C_QuestLog.GetQuestObjectives, questID)
             if ok and type(list) == "table" then
                 for index, o in ipairs(list) do
@@ -526,6 +547,7 @@ local function ScanQuestLog()
                         }
                         objectives[#objectives + 1] = entry
                         objectiveByKey[entry.key] = entry
+                        quest.objectives[#quest.objectives + 1] = entry
                         if have then counts[entry.key] = have end
                         if entry.type == "monster" and not finished and #entry.words <= 1 then
                             -- " slain: 0/8": the game hasn't loaded the name yet.
@@ -537,8 +559,101 @@ local function ScanQuestLog()
         end
     end
 
+    for questID, quest in pairs(questsInLog) do
+        local done = #quest.objectives > 0
+        for _, o in ipairs(quest.objectives) do
+            if not o.finished then done = false break end
+        end
+        if not done and C_QuestLog.IsComplete then
+            local ok, complete = pcall(C_QuestLog.IsComplete, questID)
+            if ok and complete == true then done = true end
+        end
+        quest.complete = done
+    end
+
+    BuildDatabaseIndex()
     LearnFromProgress(counts)
     lastCounts = counts
+end
+
+-- Quest database ---------------------------------------------------------
+-- Data.lua: for each quest id, the NPC ids to kill (k), the NPC ids that drop each
+-- of its items (i) and the NPC ids to use a quest item on (u). Only the quests in
+-- the log are indexed. By ids: the same with any client language.
+
+BuildDatabaseIndex = function()
+    wipe(dbIndex)
+    local data = ns.Data
+    if type(data) ~= "table" then return end
+    for questID, quest in pairs(questsInLog) do
+        local entry = not quest.complete and data[questID]
+        if type(entry) == "table" then
+            local function add(npc, kind, item)
+                local key = tostring(npc)
+                local list = dbIndex[key]
+                if not list then list = {} dbIndex[key] = list end
+                list[#list + 1] = { questID = questID, kind = kind, item = item }
+            end
+            for _, npc in ipairs(entry.k or {}) do add(npc, "k") end
+            for _, npc in ipairs(entry.u or {}) do add(npc, "u") end
+            for item, npcs in pairs(entry.i or {}) do
+                for _, npc in ipairs(npcs) do add(npc, "i", item) end
+            end
+        end
+    end
+end
+
+local function ItemName(itemID)
+    local name
+    if C_Item and C_Item.GetItemNameByID then
+        local ok, n = pcall(C_Item.GetItemNameByID, itemID)
+        if ok then name = n end
+    end
+    if not name and GetItemInfo then
+        local ok, n = pcall(GetItemInfo, itemID)
+        if ok then name = n end
+    end
+    if type(name) == "string" and not IsSecret(name) and name ~= "" then return name end
+end
+
+--- Whether a quest still needs this mob, for one database link.
+local function LinkNeeded(link, name)
+    local quest = questsInLog[link.questID]
+    if not quest or quest.complete then return false end
+    local wanted = link.kind == "k" and "monster" or link.kind == "i" and "item" or nil
+    if wanted then
+        -- The objective line this link is about, when its name says so: its own state counts.
+        local words
+        if link.kind == "k" then
+            words = type(name) == "string" and Words(name)
+        else
+            local itemName = ItemName(link.item)
+            words = itemName and Words(itemName)
+        end
+        local matched, open = false, false
+        if words and #words > 0 then
+            for _, o in ipairs(quest.objectives) do
+                if o.type == wanted and NameInWords(words, o.words) then
+                    matched = true
+                    if not o.finished then open = true end
+                end
+            end
+        end
+        if matched then return open end
+    end
+    -- No line names it (an item that isn't an objective itself, a name not loaded yet):
+    -- the mob is needed while the quest isn't complete.
+    return true
+end
+
+local function FromDatabase(npcId, name)
+    if not db.useDatabase then return false end
+    local links = dbIndex[npcId]
+    if not links then return false end
+    for _, link in ipairs(links) do
+        if LinkNeeded(link, name) then return true end
+    end
+    return false
 end
 
 local function FromQuestLog(name)
@@ -632,6 +747,7 @@ local function ShouldMark(unit)
 
     if FromManual(npcId) then return true, L.REASON_MANUAL end
     if FromQuestie(guid) then return true, L.REASON_QUESTIE end
+    if FromDatabase(npcId, name) then return true, L.REASON_DATABASE end
     if FromLearned(npcId) then return true, L.REASON_LEARNED end
     if FromQuestLog(name) then return true, L.REASON_LOG end
     if FromTooltip(unit) then return true, L.REASON_TOOLTIP end
@@ -994,9 +1110,10 @@ handlers.why = function()
     Msg((name or "?") .. " (NPC " .. npcId .. "): " .. (mark and L.WHY_MARKED:format(reason) or L.WHY_NOT))
     local questie = QuestieReady() and (FromQuestie(guid) and L.WHY_Q_YES or L.WHY_Q_NO) or L.WHY_Q_OFF
     local learned = FromLearned(npcId) and L.YES or L.NO
+    local database = FromDatabase(npcId, name) and L.YES or L.NO
     local log = FromQuestLog(name) and L.WHY_LOG_YES or L.WHY_LOG_NO
     local tooltip = FromTooltip("target") and L.WHY_Q_YES or L.WHY_Q_NO
-    print(L.WHY_DETAIL:format(questie, learned, log, tooltip, FromManual(npcId) and L.YES or L.NO))
+    print(L.WHY_DETAIL:format(database, questie, learned, log, tooltip, FromManual(npcId) and L.YES or L.NO))
     if not mark then
         print(L.WHY_HINT)
     end

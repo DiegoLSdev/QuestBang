@@ -75,7 +75,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "build/$ADDON"
-          cp "$ADDON.toc" ./*.lua README.txt LICENSE "build/$ADDON/"
+          cp "$ADDON.toc" ./*.lua README.txt LICENSE LICENSE-DATA.txt "build/$ADDON/"
           # Every file listed in the .toc must be in the package
           grep -vE '^[[:space:]]*(#|$)' "$ADDON.toc" | tr -d '\r' | while read -r f; do
             if [ ! -f "build/$ADDON/$f" ]; then
