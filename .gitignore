@@ -33,3 +33,7 @@ ehthumbs.db
 
 # Claude Code (local settings)
 .claude/settings.local.json
+
+# Python cache (tools/)
+__pycache__/
+*.pyc
